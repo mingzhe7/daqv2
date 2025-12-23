@@ -1,0 +1,146 @@
+{
+  "deployment_mode": "control_room",
+  "system_name": "DAQ Control Room System",
+  "version": "1.0.0",
+  
+  "plugins": [
+    {
+      "name": "HeatmapVisualization",
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "default_colormap": "viridis", 
+        "auto_scale": true,
+        "show_colorbar": true,
+        "default_binning": 1,
+        "data_source": "distributed"
+      },
+      "data_subscriptions": ["HEATMAP_DATA", "REMOTE_HEATMAP_DATA"]
+    },
+    {
+      "name": "DAQControl",
+      "enabled": true,
+      "priority": 1, 
+      "auto_start": true,
+      "settings": {
+        "daq_instances": ["DAQ1-1", "DAQ1-2", "DAQ1-3", "DAQ1-4", "DAQ2-1", "DAQ2-2"],
+        "config_files": ["Config1-1", "Config1-2", "Config1-3", "Config1-4", "Config2-1", "Config2-2"],
+        "auto_refresh_rate": 50,
+        "enable_remote_control": true,
+        "enable_batch_operations": true
+      },
+      "data_subscriptions": ["STATUS_DATA", "CONTROL_COMMAND", "REMOTE_STATUS"]
+    },
+    {
+      "name": "ExperimentControl",
+      "enabled": true,
+      "priority": 2,
+      "auto_start": true,
+      "settings": {
+        "max_concurrent_experiments": 10,
+        "experiment_templates_path": "./templates",
+        "enable_scheduling": true,
+        "enable_automated_analysis": true
+      },
+      "data_subscriptions": ["EXPERIMENT_DATA", "ANALYSIS_RESULTS"]
+    },
+    {
+      "name": "DataArchiving", 
+      "enabled": true,
+      "priority": 3,
+      "auto_start": true,
+      "settings": {
+        "archive_path": "/data/archive",
+        "compression_level": 6,
+        "auto_backup": true,
+        "retention_days": 365,
+        "enable_cloud_sync": false
+      },
+      "data_subscriptions": ["ALL_DATA"]
+    },
+    {
+      "name": "RemoteMonitoring",
+      "enabled": true, 
+      "priority": 2,
+      "auto_start": true,
+      "settings": {
+        "enable_web_interface": true,
+        "web_port": 8080,
+        "enable_mobile_app": true,
+        "enable_email_alerts": true,
+        "enable_sms_alerts": false
+      },
+      "data_subscriptions": ["STATUS_DATA", "ALARM_DATA"]
+    },
+    {
+      "name": "AlarmSystem",
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "alarm_levels": ["INFO", "WARNING", "ERROR", "CRITICAL"],
+        "enable_audio_alerts": true,
+        "enable_visual_alerts": true,
+        "escalation_timeout_minutes": 30
+      },
+      "data_subscriptions": ["STATUS_DATA", "ERROR_DATA"]
+    },
+    {
+      "name": "NetworkCommunication",
+      "enabled": true,
+      "priority": 1, 
+      "auto_start": true,
+      "settings": {
+        "server_port": 8080,
+        "enable_heartbeat": true,
+        "heartbeat_interval_ms": 2000,
+        "max_clients": 50,
+        "enable_load_balancing": true
+      },
+      "data_subscriptions": []
+    }
+  ],
+  
+  "data_flow": {
+    "update_rate_hz": 50,
+    "max_buffer_size": 10000000,
+    "enable_data_logging": true,
+    "log_directory": "/data/logs",
+    "enable_real_time_processing": true
+  },
+  
+  "network": {
+    "enable_network": true,
+    "server_address": "0.0.0.0",
+    "server_port": 8080,
+    "client_addresses": [
+      "192.168.1.100",
+      "192.168.1.101", 
+      "192.168.1.102"
+    ],
+    "heartbeat_interval_ms": 2000,
+    "enable_encryption": true,
+    "enable_authentication": true
+  },
+  
+  "control_room": {
+    "enable_remote_stations": true,
+    "max_concurrent_experiments": 10,
+    "data_archive_path": "/data/archive",
+    "enable_shift_management": true,
+    "enable_user_permissions": true,
+    "enable_audit_logging": true
+  },
+  
+  "ui": {
+    "window_width": 1920,
+    "window_height": 1080,
+    "enable_docking": true,
+    "enable_multi_viewport": true,
+    "theme": "dark",
+    "font_scale": 1.0,
+    "enable_fullscreen": true,
+    "enable_multi_monitor": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+    "DeviceIP":"10.1.36.254",
+    "DevicePort":"4670",
+    "UdpPort":4673,
+    "BrokerIP":"10.1.36.65",
+    "RawTopic":"BL20-Monitor01-RawData",
+    "EventTopic":"BL20-Monitor01-EventData",
+    "MetaTopic":"BL20-Monitor01-MetaData",
+    "TopicSet":"event",
+    "MetaOn":true,
+    "Simulation":false,
+    "POSRotation":0,
+    "POSPreFix":-201010001,
+    "RawDataPath": ".",
+    "RbcpJson":"rbcp.json",
+    "TH0":100
+}

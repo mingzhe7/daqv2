@@ -1,0 +1,26 @@
+namespace Data.Run;
+
+struct i32 {value:int32;}
+struct ui32 {value:uint32;}
+struct i64 {value:int64;}
+struct ui64 {value:int64;}
+struct f64 {value:float64;}
+table st {value:string;}
+
+union MetaValue {i32, ui32, i64, ui64, f64, st}
+
+table DevInfo {
+  device_id:uint32;
+  device_name:string;
+  parameter_list:[MetaValue];
+}
+
+table RunInfo {
+  run_number:uint32;
+  state: int32;
+  pulse_id:uint64;
+  device_set:[DevInfo];
+  size:uint32;
+}
+
+root_type RunInfo;

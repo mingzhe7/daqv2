@@ -1,0 +1,10 @@
+{      "cata": "TPX-1111",
+        "Read": {
+          
+          "index1": {
+            "Pull_and_termination_config_bottom": {
+            
+            "ALL": "0x0EAA"
+
+            },"R/W": "Read"
+          }}}

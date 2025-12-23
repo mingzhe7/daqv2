@@ -1,0 +1,60 @@
+{
+	"mode": 2,
+	"asicTestMode":
+			{
+					"Ipre":200,
+					"Isha":20,
+					"Ibuf":40,
+					"Icomp":20,
+					"Idriver":40,
+					"Vfp":140,
+					"Vfs":150,
+					"Vref0":100,
+					"Vref1":100,
+					"Voffset":50,
+					"Aout":0,
+					"TpReg":100,
+					"CReg":1,
+					"multiHitFilter":true,
+					"testMode":false
+
+			},
+	"sampleTestMode":
+			{
+					"Ipre":255,
+					"Isha":15,
+					"Ibuf":40,
+					"Icomp":20,
+					"Idriver":40,
+					"Vfp":130,
+					"Vfs":120,
+					"Vref0":90,
+					"Vref1":90,
+					"Voffset":50,
+					"Aout":0,
+					"TpReg":0,
+					"CReg":1,
+					"multiHitFilter":true,
+					"testMode":true
+
+			},
+	"realMode":
+			{
+					"Ipre":200,
+					"Isha":20,
+					"Ibuf":40,
+					"Icomp":20,
+					"Idriver":40,
+					"Vfp":140,
+					"Vfs":150,
+					"Vref0":120,
+					"Vref1":120,
+					"Voffset":50,
+					"Aout":0,
+					"TpReg":1,
+					"CReg":1,
+					"multiHitFilter":true,
+					"testMode":false
+			}
+
+}

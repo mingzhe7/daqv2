@@ -1,0 +1,53 @@
+{
+  "deployment_mode": "standalone",
+  "system_name": "DAQ Standalone System", 
+  "version": "1.0.0",
+  
+  "plugins": [
+    {
+      "name": "HeatmapVisualization",
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "default_colormap": "viridis",
+        "auto_scale": true,
+        "show_colorbar": true,
+        "default_binning": 1,
+        "data_source": "local_cuda"
+      },
+      "data_subscriptions": ["LOCAL_HEATMAP_DATA"]
+    },
+    {
+      "name": "LocalDataAcquisition", 
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "cuda_device": 0,
+        "buffer_size": 1024000,
+        "acquisition_rate_hz": 100
+      },
+      "data_subscriptions": []
+    }
+  ],
+  
+  "data_flow": {
+    "update_rate_hz": 20,
+    "max_buffer_size": 100000,
+    "enable_data_logging": false
+  },
+  
+  "network": {
+    "enable_network": false
+  },
+  
+  "ui": {
+    "window_width": 1280,
+    "window_height": 720,
+    "enable_docking": true,
+    "theme": "dark",
+    "show_menu_bar": true,
+    "show_status_bar": true
+  }
+}

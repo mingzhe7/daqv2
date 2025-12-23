@@ -1,0 +1,45 @@
+{
+        "cata": "registersMap",
+        "CTRL_REG": {
+            "address": "0x8051",
+            "size_bits": 16,
+            "fields": {
+                "ENABLE": "[0]",
+                "MODE": "[2:1]",
+                "INT_ACK": "[8]"
+            }
+        },
+        "CFG_REG": {
+            "address": "0x8052",
+            "size_bits": 32,
+            "fields": {
+                "CLK_DIV": "[7:0]",
+                "TIMEOUT": "[23:16]"
+            }
+        },
+         "PLL_Center_Conf": {
+        "address": "0xA020",
+        "size_bits": 32,
+        "fields": {
+            "select_local_clk_ref_pll": "[0]",
+            "res": "[26:23]",
+            "icp": "[22:20]",
+            "adj_cp": "[19:16]",
+            "div_2_ON": "[15]",
+            "ena_pll": "[14]",
+            "cap_small": "[13:10]",
+            "cap_large": "[9:6]",
+            "rst_vcntr_vdd": "[5]",
+            "adj_vco": "[4:1]"
+            
+        }
+    },
+        "DATA_REG": {
+            "address": "0x8053",
+            "size_bits": 16,
+            "fields": {
+                "PAYLOAD": "[15:0]"
+            }
+        }
+
+    }

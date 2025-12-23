@@ -1,0 +1,576 @@
+In file included from ../../../include/cudaRing.hpp:11,
+                 from ../cudaRingPD.h:10,
+                 from ../DataDispatcher.h:12,
+                 from ../DataDispatcher.cpp:5:
+../../../include/semaphore.h: In constructor ‘sem::semaphore::semaphore(const string&, const int&)’:
+../../../include/semaphore.h:23:26: warning: ‘sem::semaphore::count’ will be initialized after [-Wreorder]
+   23 |             volatile int count, wakeups;
+      |                          ^~~~~
+../../../include/semaphore.h:22:17: warning:   ‘int sem::semaphore::threshold’ [-Wreorder]
+   22 |             int threshold;
+      |                 ^~~~~~~~~
+../../../include/semaphore.h:12:13: warning:   when initialized here [-Wreorder]
+   12 |             semaphore(const std::string &n="sem", const int &value=0): name{n}, count{value}, threshold{value}, wakeups{0} {}
+      |             ^~~~~~~~~
+In file included from ../../../include/ringPointer.h:6,
+                 from ../../../include/rosDevice.h:7,
+                 from ../../../include/asynServer.h:18,
+                 from ../asynMonitor.h:10,
+                 from ../monitorROSRegister.cpp:7:
+../../../include/semaphore.h: In constructor ‘sem::semaphore::semaphore(const string&, const int&)’:
+../../../include/semaphore.h:23:26: warning: ‘sem::semaphore::count’ will be initialized after [-Wreorder]
+   23 |             volatile int count, wakeups;
+      |                          ^~~~~
+../../../include/semaphore.h:22:17: warning:   ‘int sem::semaphore::threshold’ [-Wreorder]
+   22 |             int threshold;
+      |                 ^~~~~~~~~
+../../../include/semaphore.h:12:13: warning:   when initialized here [-Wreorder]
+   12 |             semaphore(const std::string &n="sem", const int &value=0): name{n}, count{value}, threshold{value}, wakeups{0} {}
+      |             ^~~~~~~~~
+In file included from ../../../include/cudaRing.hpp:11,
+                 from ../cudaRingPD.h:10,
+                 from ../DataDispatcher.h:12,
+                 from ../rosMonitor.h:9,
+                 from ../rosMonitor.cpp:10:
+../../../include/semaphore.h: In constructor ‘sem::semaphore::semaphore(const string&, const int&)’:
+../../../include/semaphore.h:23:26: warning: ‘sem::semaphore::count’ will be initialized after [-Wreorder]
+   23 |             volatile int count, wakeups;
+      |                          ^~~~~
+../../../include/semaphore.h:22:17: warning:   ‘int sem::semaphore::threshold’ [-Wreorder]
+   22 |             int threshold;
+      |                 ^~~~~~~~~
+../../../include/semaphore.h:12:13: warning:   when initialized here [-Wreorder]
+   12 |             semaphore(const std::string &n="sem", const int &value=0): name{n}, count{value}, threshold{value}, wakeups{0} {}
+      |             ^~~~~~~~~
+In file included from ../rawProducer.cpp:23:
+../rawProducer.h:20:31: error: using typedef-name ‘using FlatBufferBuilder = class flatbuffers::FlatBufferBuilderImpl<false>’ after ‘class’
+   20 | namespace flatbuffers { class FlatBufferBuilder; }
+      |                               ^~~~~~~~~~~~~~~~~
+In file included from /usr/local/flatbuffer/include/flatbuffers/flatbuffers.h:29,
+                 from ../rawProducer.cpp:18:
+/usr/local/flatbuffer/include/flatbuffers/flatbuffer_builder.h:1428:7: note: ‘using FlatBufferBuilder = class flatbuffers::FlatBufferBuilderImpl<false>’ has a previous declaration here
+ 1428 | using FlatBufferBuilder = FlatBufferBuilderImpl<false>;
+      |       ^~~~~~~~~~~~~~~~~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:17:31: error: using typedef-name ‘using FlatBufferBuilder = class flatbuffers::FlatBufferBuilderImpl<false>’ after ‘class’
+   17 | namespace flatbuffers { class FlatBufferBuilder; }
+      |                               ^~~~~~~~~~~~~~~~~
+In file included from /usr/local/flatbuffer/include/flatbuffers/flatbuffers.h:29,
+                 from ../eventProducer.cpp:13:
+/usr/local/flatbuffer/include/flatbuffers/flatbuffer_builder.h:1428:7: note: ‘using FlatBufferBuilder = class flatbuffers::FlatBufferBuilderImpl<false>’ has a previous declaration here
+ 1428 | using FlatBufferBuilder = FlatBufferBuilderImpl<false>;
+      |       ^~~~~~~~~~~~~~~~~
+../rawProducer.cpp: In constructor ‘rawProducer::rawProducer(cudaRing1D*)’:
+../rawProducer.cpp:36:15: error: ‘config’ has not been declared
+   36 |     pConfig = config::configManager::getInstance();
+      |               ^~~~~~
+../rawProducer.cpp: In member function ‘virtual int rawProducer::configure()’:
+../rawProducer.cpp:77:12: error: invalid use of incomplete type ‘class configManager’
+   77 |     pConfig->getParamString(0, "BrokerIP", tmpString);
+      |            ^~
+In file included from ../rawProducer.cpp:23:
+../rawProducer.h:19:7: note: forward declaration of ‘class configManager’
+   19 | class configManager;
+      |       ^~~~~~~~~~~~~
+../eventProducer.cpp: In constructor ‘eventProducer::eventProducer(cudaRingPD*)’:
+../eventProducer.cpp:29:30: error: incomplete type ‘configManager’ used in nested name specifier
+   29 |     pConfig = configManager::getInstance();
+      |                              ^~~~~~~~~~~
+../rawProducer.cpp:82:12: error: invalid use of incomplete type ‘class configManager’
+   82 |     pConfig->getParamString(0, "RawTopic", tmpString);
+      |            ^~
+In file included from ../rawProducer.cpp:23:
+../rawProducer.h:19:7: note: forward declaration of ‘class configManager’
+   19 | class configManager;
+      |       ^~~~~~~~~~~~~
+../eventProducer.cpp: In member function ‘virtual int eventProducer::configure()’:
+../eventProducer.cpp:55:12: error: invalid use of incomplete type ‘class configManager’
+   55 |     pConfig->getParamString(0, "BrokerIP", tmpString);
+      |            ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:16:7: note: forward declaration of ‘class configManager’
+   16 | class configManager;
+      |       ^~~~~~~~~~~~~
+../eventProducer.cpp:59:12: error: invalid use of incomplete type ‘class configManager’
+   59 |     pConfig->getParamString(0, "EventTopic", tmpString);
+      |            ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:16:7: note: forward declaration of ‘class configManager’
+   16 | class configManager;
+      |       ^~~~~~~~~~~~~
+../eventProducer.cpp:65:56: warning: comparison between ‘enum RdKafka::Conf::ConfResult’ and ‘enum RdKafka::Conf::ConfType’ [-Wenum-compare]
+   65 |     if(conf->set("bootstrap.servers", brokers, errstr) != RdKafka::Conf::CONF_GLOBAL) { /* ... 错误处理 ... */ return -1; }
+      |        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../eventProducer.cpp:68:46: warning: comparison between ‘enum RdKafka::Conf::ConfResult’ and ‘enum RdKafka::Conf::ConfType’ [-Wenum-compare]
+   68 |     if(conf->set("dr_cb", &ex_dr_cb, errstr) != RdKafka::Conf::CONF_GLOBAL) { /* ... 错误处理 ... */ return -1; }
+      |        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../eventProducer.cpp:70:59: warning: comparison between ‘enum RdKafka::Conf::ConfResult’ and ‘enum RdKafka::Conf::ConfType’ [-Wenum-compare]
+   70 |     if(conf->set("message.max.bytes", "10000000", errstr) != RdKafka::Conf::CONF_GLOBAL) { /* ... 错误处理 ... */ return -1; }
+      |        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../rawProducer.cpp: In member function ‘int rawProducer::processDataBlock(void**)’:
+../rawProducer.cpp:136:26: error: invalid use of incomplete type ‘class cudaRing1D’
+  136 |     int* pAux = pCudaRing->getAux(pBar);
+      |                          ^~
+In file included from ../rawProducer.cpp:23:
+../rawProducer.h:18:7: note: forward declaration of ‘class cudaRing1D’
+   18 | class cudaRing1D;
+      |       ^~~~~~~~~~
+../eventProducer.cpp: In member function ‘int eventProducer::processEventDataBlock(void**)’:
+../eventProducer.cpp:99:21: error: invalid use of incomplete type ‘class cudaRingPD’
+   99 |     int* pAux = pCuR->getAux(pBar);
+      |                     ^~
+../rawProducer.cpp:161:82: error: could not convert ‘nullptr’ from ‘std::nullptr_t’ to ‘flatbuffers::Offset<flatbuffers::String>’
+  161 |         auto o_RawData = CreateRawData(*builder, pid, fb_payload, packetSize, 0, nullptr);
+      |                                                                                  ^~~~~~~
+      |                                                                                  |
+      |                                                                                  std::nullptr_t
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:15:7: note: forward declaration of ‘class cudaRingPD’
+   15 | class cudaRingPD;
+      |       ^~~~~~~~~~
+../eventProducer.cpp:110:55: error: invalid use of incomplete type ‘struct ParsedData’
+  110 |         const ParsedData& currentEvent = pParsedData[i];
+      |                                                       ^
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:20:8: note: forward declaration of ‘struct ParsedData’
+   20 | struct ParsedData;
+      |        ^~~~~~~~~~
+../eventProducer.cpp:111:31: error: invalid use of incomplete type ‘const struct ParsedData’
+  111 |         uint64_t currentPID = currentEvent.PID;
+      |                               ^~~~~~~~~~~~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:20:8: note: forward declaration of ‘struct ParsedData’
+   20 | struct ParsedData;
+      |        ^~~~~~~~~~
+../eventProducer.cpp:114:55: error: invalid use of incomplete type ‘struct eventStruct’
+  114 |             eventGroups[currentPID] = new eventStruct();
+      |                                                       ^
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:115:36: error: invalid use of incomplete type ‘struct eventStruct’
+  115 |             eventGroups[currentPID]->pID = currentPID;
+      |                                    ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:117:32: error: invalid use of incomplete type ‘struct eventStruct’
+  117 |         eventGroups[currentPID]->pTOF->push_back(currentEvent.TOF);
+      |                                ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:117:50: error: invalid use of incomplete type ‘const struct ParsedData’
+  117 |         eventGroups[currentPID]->pTOF->push_back(currentEvent.TOF);
+      |                                                  ^~~~~~~~~~~~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:20:8: note: forward declaration of ‘struct ParsedData’
+   20 | struct ParsedData;
+      |        ^~~~~~~~~~
+../eventProducer.cpp:118:32: error: invalid use of incomplete type ‘struct eventStruct’
+  118 |         eventGroups[currentPID]->pPOS->push_back(currentEvent.POS);
+      |                                ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:118:50: error: invalid use of incomplete type ‘const struct ParsedData’
+  118 |         eventGroups[currentPID]->pPOS->push_back(currentEvent.POS);
+      |                                                  ^~~~~~~~~~~~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:20:8: note: forward declaration of ‘struct ParsedData’
+   20 | struct ParsedData;
+      |        ^~~~~~~~~~
+../eventProducer.cpp:124:29: error: invalid use of incomplete type ‘struct eventStruct’
+  124 |             *builder, pEvent->pID, pEvent->pTOF, pEvent->pPOS,
+      |                             ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:124:42: error: invalid use of incomplete type ‘struct eventStruct’
+  124 |             *builder, pEvent->pID, pEvent->pTOF, pEvent->pPOS,
+      |                                          ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:124:56: error: invalid use of incomplete type ‘struct eventStruct’
+  124 |             *builder, pEvent->pID, pEvent->pTOF, pEvent->pPOS,
+      |                                                        ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:125:19: error: invalid use of incomplete type ‘struct eventStruct’
+  125 |             pEvent->pTOF->size(), 1, "tpx4_detector"
+      |                   ^~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:129:9: warning: possible problem detected in invocation of ‘operator delete’ [-Wdelete-incomplete]
+  129 |         delete pEvent; // 防止内存泄漏
+      |         ^~~~~~~~~~~~~
+../eventProducer.cpp:129:16: warning: invalid use of incomplete type ‘struct eventStruct’
+  129 |         delete pEvent; // 防止内存泄漏
+      |                ^~~~~~
+In file included from ../eventProducer.cpp:16:
+../eventProducer.h:19:8: note: forward declaration of ‘struct eventStruct’
+   19 | struct eventStruct;
+      |        ^~~~~~~~~~~
+../eventProducer.cpp:129:9: note: neither the destructor nor the class-specific ‘operator delete’ will be called, even if they are declared when the class is defined
+  129 |         delete pEvent; // 防止内存泄漏
+      |         ^~~~~~~~~~~~~
+../eventProducer.cpp: In member function ‘int eventProducer::sendMessage()’:
+../eventProducer.cpp:139:47: error: no matching function for call to ‘RdKafka::Producer::produce()’
+  139 |     RdKafka::ErrorCode err = producer->produce(/* ... */);
+      |                              ~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+In file included from ../eventProducer.cpp:12:
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3347:21: note: candidate: ‘virtual RdKafka::ErrorCode RdKafka::Producer::produce(RdKafka::Topic*, int32_t, int, void*, size_t, const string*, void*)’
+ 3347 |   virtual ErrorCode produce(Topic *topic,
+      |                     ^~~~~~~
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3347:21: note:   candidate expects 7 arguments, 0 provided
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3359:21: note: candidate: ‘virtual RdKafka::ErrorCode RdKafka::Producer::produce(RdKafka::Topic*, int32_t, int, void*, size_t, const void*, size_t, void*)’
+ 3359 |   virtual ErrorCode produce(Topic *topic,
+      |                     ^~~~~~~
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3359:21: note:   candidate expects 8 arguments, 0 provided
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3374:21: note: candidate: ‘virtual RdKafka::ErrorCode RdKafka::Producer::produce(std::string, int32_t, int, void*, size_t, const void*, size_t, int64_t, void*)’
+ 3374 |   virtual ErrorCode produce(const std::string topic_name,
+      |                     ^~~~~~~
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3374:21: note:   candidate expects 9 arguments, 0 provided
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3391:21: note: candidate: ‘virtual RdKafka::ErrorCode RdKafka::Producer::produce(std::string, int32_t, int, void*, size_t, const void*, size_t, int64_t, RdKafka::Headers*, void*)’
+ 3391 |   virtual ErrorCode produce(const std::string topic_name,
+      |                     ^~~~~~~
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3391:21: note:   candidate expects 10 arguments, 0 provided
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3407:21: note: candidate: ‘virtual RdKafka::ErrorCode RdKafka::Producer::produce(RdKafka::Topic*, int32_t, const std::vector<char>*, const std::vector<char>*, void*)’
+ 3407 |   virtual ErrorCode produce(Topic *topic,
+      |                     ^~~~~~~
+/usr/local/rdkafka//include/librdkafka/rdkafkacpp.h:3407:21: note:   candidate expects 5 arguments, 0 provided
+In file included from ../GuiManager.h:10,
+                 from ../eventBuild.h:12,
+                 from ../DataDispatcher.h:14,
+                 from ../rosMonitor.h:9,
+                 from ../monitorROSRegister.cpp:8:
+../../../guiSupportApp/src/imgui_support/imgui.h: At global scope:
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:533:93: note: in expansion of macro ‘IM_FMTARGS’
+  533 |     IMGUI_API void          Text(const char* fmt, ...)                                      IM_FMTARGS(1); // formatted text
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:534:93: note: in expansion of macro ‘IM_FMTLIST’
+  534 |     IMGUI_API void          TextV(const char* fmt, va_list args)                            IM_FMTLIST(1);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:535:93: note: in expansion of macro ‘IM_FMTARGS’
+  535 |     IMGUI_API void          TextColored(const ImVec4& col, const char* fmt, ...)            IM_FMTARGS(2); // shortcut for PushStyleColor(ImGuiCol_Text, col); Text(fmt, ...); PopStyleColor();
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:536:93: note: in expansion of macro ‘IM_FMTLIST’
+  536 |     IMGUI_API void          TextColoredV(const ImVec4& col, const char* fmt, va_list args)  IM_FMTLIST(2);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:537:93: note: in expansion of macro ‘IM_FMTARGS’
+  537 |     IMGUI_API void          TextDisabled(const char* fmt, ...)                              IM_FMTARGS(1); // shortcut for PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]); Text(fmt, ...); PopStyleColor();
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:538:93: note: in expansion of macro ‘IM_FMTLIST’
+  538 |     IMGUI_API void          TextDisabledV(const char* fmt, va_list args)                    IM_FMTLIST(1);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:539:93: note: in expansion of macro ‘IM_FMTARGS’
+  539 |     IMGUI_API void          TextWrapped(const char* fmt, ...)                               IM_FMTARGS(1); // shortcut for PushTextWrapPos(0.0f); Text(fmt, ...); PopTextWrapPos();. Note that this won't work on an auto-resizing window if there's no other widgets to extend the window width, yoy may need to set a size using SetNextWindowSize().
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:540:93: note: in expansion of macro ‘IM_FMTLIST’
+  540 |     IMGUI_API void          TextWrappedV(const char* fmt, va_list args)                     IM_FMTLIST(1);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:541:93: note: in expansion of macro ‘IM_FMTARGS’
+  541 |     IMGUI_API void          LabelText(const char* label, const char* fmt, ...)              IM_FMTARGS(2); // display text+label aligned the same way as value+label widgets
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:542:93: note: in expansion of macro ‘IM_FMTLIST’
+  542 |     IMGUI_API void          LabelTextV(const char* label, const char* fmt, va_list args)    IM_FMTLIST(2);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:543:93: note: in expansion of macro ‘IM_FMTARGS’
+  543 |     IMGUI_API void          BulletText(const char* fmt, ...)                                IM_FMTARGS(1); // shortcut for Bullet()+Text()
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:544:93: note: in expansion of macro ‘IM_FMTLIST’
+  544 |     IMGUI_API void          BulletTextV(const char* fmt, va_list args)                      IM_FMTLIST(1);
+      |                                                                                             ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:660:80: note: in expansion of macro ‘IM_FMTARGS’
+  660 |     IMGUI_API bool          TreeNode(const char* str_id, const char* fmt, ...) IM_FMTARGS(2);   // helper variation to easily decorelate the id from the displayed string. Read the FAQ about why and how to use ID. to align arbitrary text at the same level as a TreeNode() you can use Bullet().
+      |                                                                                ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:661:80: note: in expansion of macro ‘IM_FMTARGS’
+  661 |     IMGUI_API bool          TreeNode(const void* ptr_id, const char* fmt, ...) IM_FMTARGS(2);   // "
+      |                                                                                ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:662:90: note: in expansion of macro ‘IM_FMTLIST’
+  662 |     IMGUI_API bool          TreeNodeV(const char* str_id, const char* fmt, va_list args) IM_FMTLIST(2);
+      |                                                                                          ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:663:90: note: in expansion of macro ‘IM_FMTLIST’
+  663 |     IMGUI_API bool          TreeNodeV(const void* ptr_id, const char* fmt, va_list args) IM_FMTLIST(2);
+      |                                                                                          ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:665:108: note: in expansion of macro ‘IM_FMTARGS’
+  665 |     IMGUI_API bool          TreeNodeEx(const char* str_id, ImGuiTreeNodeFlags flags, const char* fmt, ...) IM_FMTARGS(3);
+      |                                                                                                            ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:666:108: note: in expansion of macro ‘IM_FMTARGS’
+  666 |     IMGUI_API bool          TreeNodeEx(const void* ptr_id, ImGuiTreeNodeFlags flags, const char* fmt, ...) IM_FMTARGS(3);
+      |                                                                                                            ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:667:118: note: in expansion of macro ‘IM_FMTLIST’
+  667 |     IMGUI_API bool          TreeNodeExV(const char* str_id, ImGuiTreeNodeFlags flags, const char* fmt, va_list args) IM_FMTLIST(3);
+      |                                                                                                                      ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:668:118: note: in expansion of macro ‘IM_FMTLIST’
+  668 |     IMGUI_API bool          TreeNodeExV(const void* ptr_id, ImGuiTreeNodeFlags flags, const char* fmt, va_list args) IM_FMTLIST(3);
+      |                                                                                                                      ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:742:62: note: in expansion of macro ‘IM_FMTARGS’
+  742 |     IMGUI_API void          SetTooltip(const char* fmt, ...) IM_FMTARGS(1);                     // set a text-only tooltip. Often used after a ImGui::IsItemHovered() check. Override any previous call to SetTooltip().
+      |                                                              ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:743:72: note: in expansion of macro ‘IM_FMTLIST’
+  743 |     IMGUI_API void          SetTooltipV(const char* fmt, va_list args) IM_FMTLIST(1);
+      |                                                                        ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:750:66: note: in expansion of macro ‘IM_FMTARGS’
+  750 |     IMGUI_API void          SetItemTooltip(const char* fmt, ...) IM_FMTARGS(1);                 // set a text-only tooltip if preceding item was hovered. override any previous call to SetTooltip().
+      |                                                                  ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:751:76: note: in expansion of macro ‘IM_FMTLIST’
+  751 |     IMGUI_API void          SetItemTooltipV(const char* fmt, va_list args) IM_FMTLIST(1);
+      |                                                                            ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:879:59: note: in expansion of macro ‘IM_FMTARGS’
+  879 |     IMGUI_API void          LogText(const char* fmt, ...) IM_FMTARGS(1);                        // pass text data straight to log (without being displayed)
+      |                                                           ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:880:69: note: in expansion of macro ‘IM_FMTLIST’
+  880 |     IMGUI_API void          LogTextV(const char* fmt, va_list args) IM_FMTLIST(1);
+      |                                                                     ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:1049:70: note: in expansion of macro ‘IM_FMTARGS’
+ 1049 |     IMGUI_API void          DebugLog(const char* fmt, ...)           IM_FMTARGS(1); // Call via IMGUI_DEBUG_LOG() for maximum stripping in caller code!
+      |                                                                      ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:1050:70: note: in expansion of macro ‘IM_FMTLIST’
+ 1050 |     IMGUI_API void          DebugLogV(const char* fmt, va_list args) IM_FMTLIST(1);
+      |                                                                      ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/imgui.h:2625:55: note: in expansion of macro ‘IM_FMTARGS’
+ 2625 |     IMGUI_API void      appendf(const char* fmt, ...) IM_FMTARGS(2);
+      |                                                       ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/imgui.h:2626:65: note: in expansion of macro ‘IM_FMTLIST’
+ 2626 |     IMGUI_API void      appendfv(const char* fmt, va_list args) IM_FMTLIST(2);
+      |                                                                 ^~~~~~~~~~
+In file included from ../DataDispatcher.h:15,
+                 from ../rosMonitor.h:9,
+                 from ../rosMonitor.cpp:10:
+../rawProducer.h: At global scope:
+../rawProducer.h:18:7: error: using typedef-name ‘cudaRing1D’ after ‘class’
+   18 | class cudaRing1D;
+      |       ^~~~~~~~~~
+In file included from ../DataDispatcher.h:13,
+                 from ../rosMonitor.h:9,
+                 from ../rosMonitor.cpp:10:
+../../../include/cudaRing1D.h:14:24: note: ‘cudaRing1D’ has a previous declaration here
+   14 | typedef cudaRing<char> cudaRing1D;
+      |                        ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/implot.h:950:137: note: in expansion of macro ‘IM_FMTARGS’
+  950 | IMPLOT_API void Annotation(double x, double y, const ImVec4& col, const ImVec2& pix_offset, bool clamp, const char* fmt, ...)           IM_FMTARGS(6);
+      |                                                                                                                                         ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/implot.h:951:137: note: in expansion of macro ‘IM_FMTLIST’
+  951 | IMPLOT_API void AnnotationV(double x, double y, const ImVec4& col, const ImVec2& pix_offset, bool clamp, const char* fmt, va_list args) IM_FMTLIST(6);
+      |                                                                                                                                         ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/implot.h:955:83: note: in expansion of macro ‘IM_FMTARGS’
+  955 | IMPLOT_API void TagX(double x, const ImVec4& col, const char* fmt, ...)           IM_FMTARGS(3);
+      |                                                                                   ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/implot.h:956:83: note: in expansion of macro ‘IM_FMTLIST’
+  956 | IMPLOT_API void TagXV(double x, const ImVec4& col, const char* fmt, va_list args) IM_FMTLIST(3);
+      |                                                                                   ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:107:79: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  107 | #define IM_FMTARGS(FMT)             __attribute__((format(printf, FMT, FMT+1)))
+      |                                                                               ^
+../../../guiSupportApp/src/imgui_support/implot.h:960:83: note: in expansion of macro ‘IM_FMTARGS’
+  960 | IMPLOT_API void TagY(double y, const ImVec4& col, const char* fmt, ...)           IM_FMTARGS(3);
+      |                                                                                   ^~~~~~~~~~
+../../../guiSupportApp/src/imgui_support/imgui.h:108:75: warning: ‘epicsStdoutPrintf’ is an unrecognized format function type [-Wformat=]
+  108 | #define IM_FMTLIST(FMT)             __attribute__((format(printf, FMT, 0)))
+      |                                                                           ^
+../../../guiSupportApp/src/imgui_support/implot.h:961:83: note: in expansion of macro ‘IM_FMTLIST’
+  961 | IMPLOT_API void TagYV(double y, const ImVec4& col, const char* fmt, va_list args) IM_FMTLIST(3);
+      |                                                                                   ^~~~~~~~~~
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: rawProducer.o] Error 1
+make[1]: *** Waiting for unfinished jobs....
+In file included from ../DataDispatcher.h:15,
+                 from ../rosMonitor.h:9,
+                 from ../monitorROSRegister.cpp:8:
+../rawProducer.h:18:7: error: using typedef-name ‘cudaRing1D’ after ‘class’
+   18 | class cudaRing1D;
+      |       ^~~~~~~~~~
+In file included from ../../../include/dataPackerBase.h:9,
+                 from ../../../include/rosDevice.h:12,
+                 from ../../../include/asynServer.h:18,
+                 from ../asynMonitor.h:10,
+                 from ../monitorROSRegister.cpp:7:
+../../../include/cudaRing1D.h:14:24: note: ‘cudaRing1D’ has a previous declaration here
+   14 | typedef cudaRing<char> cudaRing1D;
+      |                        ^~~~~~~~~~
+In file included from ../DataDispatcher.h:15,
+                 from ../DataDispatcher.cpp:5:
+../rawProducer.h: At global scope:
+../rawProducer.h:18:7: error: using typedef-name ‘cudaRing1D’ after ‘class’
+   18 | class cudaRing1D;
+      |       ^~~~~~~~~~
+In file included from ../DataDispatcher.h:13,
+                 from ../DataDispatcher.cpp:5:
+../../../include/cudaRing1D.h:14:24: note: ‘cudaRing1D’ has a previous declaration here
+   14 | typedef cudaRing<char> cudaRing1D;
+      |                        ^~~~~~~~~~
+../rbcpConfig.cpp: In member function ‘int rbcpConfig::init(const string&)’:
+../rbcpConfig.cpp:57:92: error: no match for ‘operator=’ (operand types are ‘std::unique_ptr<UdpSocket>’ and ‘std::shared_ptr<UdpSocket>’)
+   57 |         pUdpSocket_ = std::make_shared<UdpSocket>(target_ip, target_port, local_listen_port);
+      |                                                                                            ^
+In file included from /usr/include/c++/11/memory:76,
+                 from ../../../include/configManager.h:24,
+                 from ../../../include/rbcpConfigBase.h:4,
+                 from ../rbcpConfig.h:4,
+                 from ../rbcpConfig.cpp:3:
+/usr/include/c++/11/bits/unique_ptr.h:386:9: note: candidate: ‘template<class _Up, class _Ep> typename std::enable_if<std::__and_<std::__and_<std::is_convertible<typename std::unique_ptr<_Up, _Ep>::pointer, typename std::__uniq_ptr_impl<_Tp, _Dp>::pointer>, std::__not_<std::is_array<_Up> > >, std::is_assignable<_T2&, _U2&&> >::value, std::unique_ptr<_Tp, _Dp>&>::type std::unique_ptr<_Tp, _Dp>::operator=(std::unique_ptr<_Up, _Ep>&&) [with _Up = _Up; _Ep = _Ep; _Tp = UdpSocket; _Dp = std::default_delete<UdpSocket>]’
+  386 |         operator=(unique_ptr<_Up, _Ep>&& __u) noexcept
+      |         ^~~~~~~~
+/usr/include/c++/11/bits/unique_ptr.h:386:9: note:   template argument deduction/substitution failed:
+../rbcpConfig.cpp:57:92: note:   ‘std::shared_ptr<UdpSocket>’ is not derived from ‘std::unique_ptr<_Tp, _Dp>’
+   57 |         pUdpSocket_ = std::make_shared<UdpSocket>(target_ip, target_port, local_listen_port);
+      |                                                                                            ^
+In file included from /usr/include/c++/11/memory:76,
+                 from ../../../include/configManager.h:24,
+                 from ../../../include/rbcpConfigBase.h:4,
+                 from ../rbcpConfig.h:4,
+                 from ../rbcpConfig.cpp:3:
+/usr/include/c++/11/bits/unique_ptr.h:371:19: note: candidate: ‘std::unique_ptr<_Tp, _Dp>& std::unique_ptr<_Tp, _Dp>::operator=(std::unique_ptr<_Tp, _Dp>&&) [with _Tp = UdpSocket; _Dp = std::default_delete<UdpSocket>]’
+  371 |       unique_ptr& operator=(unique_ptr&&) = default;
+      |                   ^~~~~~~~
+/usr/include/c++/11/bits/unique_ptr.h:371:29: note:   no known conversion for argument 1 from ‘std::shared_ptr<UdpSocket>’ to ‘std::unique_ptr<UdpSocket>&&’
+  371 |       unique_ptr& operator=(unique_ptr&&) = default;
+      |                             ^~~~~~~~~~~~
+/usr/include/c++/11/bits/unique_ptr.h:395:7: note: candidate: ‘std::unique_ptr<_Tp, _Dp>& std::unique_ptr<_Tp, _Dp>::operator=(std::nullptr_t) [with _Tp = UdpSocket; _Dp = std::default_delete<UdpSocket>; std::nullptr_t = std::nullptr_t]’
+  395 |       operator=(nullptr_t) noexcept
+      |       ^~~~~~~~
+/usr/include/c++/11/bits/unique_ptr.h:395:17: note:   no known conversion for argument 1 from ‘std::shared_ptr<UdpSocket>’ to ‘std::nullptr_t’
+  395 |       operator=(nullptr_t) noexcept
+      |                 ^~~~~~~~~
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: eventProducer.o] Error 1
+In file included from ../DataDispatcher.cpp:5:
+../DataDispatcher.h: In constructor ‘DataDispatcher::DataDispatcher(cudaRing1D*, cudaRingPD*, eventBuild*, rawProducer*, HeatmapController*)’:
+../DataDispatcher.h:86:31: warning: ‘DataDispatcher::m_commitId’ will be initialized after [-Wreorder]
+   86 |     std::atomic<unsigned int> m_commitId;     // 最后一个已完全处理并释放的任务ID
+      |                               ^~~~~~~~~~
+../DataDispatcher.h:79:37: warning:   ‘const milliseconds DataDispatcher::m_heatmap_publish_interval’ [-Wreorder]
+   79 |     const std::chrono::milliseconds m_heatmap_publish_interval;
+      |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+../DataDispatcher.cpp:13:1: warning:   when initialized here [-Wreorder]
+   13 | DataDispatcher::DataDispatcher(cudaRing1D* sourceRing, cudaRingPD* targetRing,
+      | ^~~~~~~~~~~~~~
+../rosMonitor.cpp: In constructor ‘rosMonitor::rosMonitor(const string&, const string&, const int*, const int*, const int&)’:
+../rosMonitor.cpp:59:26: error: expected type-specifier before ‘eventProducer’
+   59 |     pEventProducer = new eventProducer(pRP1);
+      |                          ^~~~~~~~~~~~~
+../rosMonitor.cpp: In destructor ‘virtual rosMonitor::~rosMonitor()’:
+../rosMonitor.cpp:91:5: warning: deleting object of polymorphic class type ‘dataPackerBase’ which has non-virtual destructor might cause undefined behavior [-Wdelete-non-virtual-dtor]
+   91 |     delete pPacker;
+      |     ^~~~~~~~~~~~~~
+../rosMonitor.cpp:92:5: warning: deleting object of polymorphic class type ‘rbcpConfig’ which has non-virtual destructor might cause undefined behavior [-Wdelete-non-virtual-dtor]
+   92 |     delete pRbcp;
+      |     ^~~~~~~~~~~~
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: monitorROSRegister.o] Error 1
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: rbcpConfig.o] Error 1
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: rosMonitor.o] Error 1
+make[1]: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_BUILD:268: DataDispatcher.o] Error 1
+make: *** [/home/egcs/scratch0/tool/base-7.0.9/configure/RULES_ARCHS:58: install.linux-aarch64] Error 2
+make: *** Waiting for unfinished jobs....

@@ -1,0 +1,85 @@
+{
+  "deployment_mode": "integrated",
+  "system_name": "DAQ Integrated GUI System",
+  "version": "1.0.0",
+  
+  "plugins": [
+    {
+      "name": "HeatmapVisualization",
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "default_colormap": "viridis",
+        "auto_scale": true,
+        "show_colorbar": true,
+        "default_binning": 1
+      },
+      "data_subscriptions": ["HEATMAP_DATA"]
+    },
+    {
+      "name": "DAQControl",
+      "enabled": true,
+      "priority": 1,
+      "auto_start": true,
+      "settings": {
+        "daq_instances": ["DAQ1-1", "DAQ1-2", "DAQ1-3", "DAQ1-4"],
+        "config_files": ["Config1-1", "Config1-2", "Config1-3", "Config1-4"],
+        "auto_refresh_rate": 100,
+        "enable_remote_control": true
+      },
+      "data_subscriptions": ["STATUS_DATA", "CONTROL_COMMAND"]
+    },
+    {
+      "name": "PhysicsAnalysis",
+      "enabled": true,
+      "priority": 3,
+      "auto_start": false,
+      "settings": {
+        "enable_coincidence": false,
+        "coincidence_window_ns": 100,
+        "energy_calibration": true,
+        "roi_analysis": true
+      },
+      "data_subscriptions": ["HEATMAP_DATA", "SPECTRUM_DATA"]
+    },
+    {
+      "name": "NetworkCommunication",
+      "enabled": true,
+      "priority": 2,
+      "auto_start": true,
+      "settings": {
+        "server_port": 8080,
+        "enable_heartbeat": true,
+        "heartbeat_interval_ms": 5000,
+        "max_clients": 10
+      },
+      "data_subscriptions": []
+    }
+  ],
+  
+  "data_flow": {
+    "update_rate_hz": 20,
+    "max_buffer_size": 1000000,
+    "enable_data_logging": false,
+    "log_directory": "./logs"
+  },
+  
+  "network": {
+    "enable_network": true,
+    "server_address": "localhost",
+    "server_port": 8080,
+    "client_addresses": [],
+    "heartbeat_interval_ms": 5000
+  },
+  
+  "ui": {
+    "window_width": 1920,
+    "window_height": 1080,
+    "enable_docking": true,
+    "enable_multi_viewport": false,
+    "theme": "dark",
+    "font_path": "",
+    "font_scale": 1.0
+  }
+}

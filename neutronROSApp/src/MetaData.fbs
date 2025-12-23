@@ -1,0 +1,16 @@
+namespace Data.Detector;
+
+table MetaData {
+  pulse_id:uint64;
+  device_id:uint32;
+  device_name:string;
+  value:[float64];
+  time_nano:[uint64];
+  time_second:[uint64];
+  pack_id:uint32;
+  valid:[int32];
+  size:uint32;
+  run_number:uint32;
+}
+
+root_type MetaData;

@@ -1,0 +1,120 @@
+{
+    "mappings": [
+        {
+            "pv_name": "CTRL_REG",
+            "fields": [
+                {
+                    "field_name": "ENABLE",
+                    "config_path": "CTRL_REG.ENABLE",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "MODE",
+                    "config_path": "CTRL_REG.MODE",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "INT_ACK",
+                    "config_path": "CTRL_REG.INT_ACK",
+                    "update_interval": 1.0
+                }
+            ]
+        },
+        {
+            "pv_name": "CFG_REG",
+            "fields": [
+                {
+                    "field_name": "CLK_DIV",
+                    "config_path": "CFG_REG.CLK_DIV",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "TIMEOUT",
+                    "config_path": "CFG_REG.TIMEOUT",
+                    "update_interval": 1.0
+                }
+            ]
+        },
+        {
+            "pv_name": "PLL_Center_Conf",
+            "fields": [
+                {
+                    "field_name": "select_local_clk_ref_pll",
+                    "config_path": "PLL_Center_Conf.select_local_clk_ref_pll",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "res",
+                    "config_path": "PLL_Center_Conf.res",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "icp",
+                    "config_path": "PLL_Center_Conf.icp",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "adj_cp",
+                    "config_path": "PLL_Center_Conf.adj_cp",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "div_2_ON",
+                    "config_path": "PLL_Center_Conf.div_2_ON",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "ena_pll",
+                    "config_path": "PLL_Center_Conf.ena_pll",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "cap_small",
+                    "config_path": "PLL_Center_Conf.cap_small",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "cap_large",
+                    "config_path": "PLL_Center_Conf.cap_large",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "rst_vcntr_vdd",
+                    "config_path": "PLL_Center_Conf.rst_vcntr_vdd",
+                    "update_interval": 1.0
+                },
+                {
+                    "field_name": "adj_vco",
+                    "config_path": "PLL_Center_Conf.adj_vco",
+                    "update_interval": 1.0
+                }
+            ]
+        },
+        {
+            "pv_name": "DATA_REG",
+            "fields": [
+                {
+                    "field_name": "PAYLOAD",
+                    "config_path": "DATA_REG.PAYLOAD",
+                    "update_interval": 1.0
+                }
+            ]
+        },
+        {
+            "pv_name": "Temperature",
+            "config_path": "system.temperature",
+            "update_interval": 2.0
+        },
+        {
+            "pv_name": "Status",
+            "config_path": "system.status",
+            "update_interval": 0.5
+        }
+    ]
+}
+
+
+
+
+
+

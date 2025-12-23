@@ -1,0 +1,13 @@
+{
+    "cata": "Reg",
+    "T0Time": {
+        "index0": {
+            "address": "2010",
+            "data":"00d78400",
+            "R/W":"Write"
+        },
+                "index1": {
+            "address": "2010",
+            "data":"00000010",
+            "R/W":"Read"
+        }}}

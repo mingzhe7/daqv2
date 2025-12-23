@@ -1,0 +1,976 @@
+#include <unistd.h>
+
+#include "rbcpConfig.h"
+#include "monitorCommon.h"
+#include <iomanip>
+
+
+CommandType stringToCommandType(const std::string& cataName) {
+    if (cataName.length() < 3) {
+        return CommandType::UNKNOWN;
+    }
+    std::string prefix = cataName.substr(0, 3);
+    if (prefix == "Reg") return CommandType::REGISTER_CONFIG;
+    if (prefix == "TPX") return CommandType::TPX4_CONFIG;
+    if (prefix == "CLK") return CommandType::CLOCK_CONFIG;
+    return CommandType::UNKNOWN;
+}
+
+
+using namespace std;
+
+rbcpConfig::rbcpConfig() : rbcpConfigBase() {
+    // pConfig 在基类构造函数中已经通过 getInstance() 初始化
+
+    // 初始化 TPX4 命令的默认参数
+    this->tpx4_id = 0x0001;      // 默认的 tpx4 设备ID
+    this->sync_header = 0xAA;    // 默认的同步头
+    this->chip_id = 0;           // 默认的芯片ID
+    this->rw_flag = false;       // 默认操作为写 (false)
+}
+
+rbcpConfig::~rbcpConfig() {
+}
+// rbcpConfig.cpp
+int rbcpConfig::set(uint16_t tpx4ID, uint8_t syncHeader, uint16_t chipID, bool rwFlagIsRead) {
+    this->tpx4_id = tpx4ID;
+    this->sync_header = syncHeader;
+    this->chip_id = chipID;
+    this->rw_flag = rwFlagIsRead; // 注意这里参数名是 rwFlagIsRead，赋值给 this->rw_flag
+    std::cout << "rbcpConfig::set() -> TPX4 参数已更新: ID=" << tpx4ID
+              << ", SyncHeader=0x" << std::hex << static_cast<int>(syncHeader) << std::dec
+              << ", ChipID=" << chipID
+              << ", RWFlagIsRead=" << rwFlagIsRead << std::endl;
+    return 0;
+}
+int rbcpConfig::init(const std::string& param) {
+
+    
+    std::string target_ip = "192.168.0.3";
+    int target_port = 6666;
+    int local_listen_port = 8080; // 指定一个本地端口用于接收数据
+    
+
+    try {
+        // 创建 UdpSocket 实例，同时指定目标地址和本地监听端口
+        pUdpSocket_ = std::make_unique<UdpSocket>(target_ip, target_port, local_listen_port);
+        if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+            std::cerr << "错误：UDP 套接字初始化失败。\n";
+            pUdpSocket_.reset(); 
+            return -1;
+        }
+        std::cout << "UdpSocket 成功初始化。\n"
+                  << "  -> 默认发送目标: " << target_ip << ":" << target_port << "\n"
+                  << "  -> 本地监听端口: " << local_listen_port << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "创建 UdpSocket 时发生异常: " << e.what() << std::endl;
+        return -1;
+    }
+    return 0;
+}
+
+
+int rbcpConfig::start() {
+    std::cout << "rbcpConfig::start() called - no specific action implemented." << std::endl;
+    return 0;
+}
+
+int rbcpConfig::stop() {
+    std::cout << "rbcpConfig::stop() called - no specific action implemented." << std::endl;
+    return 0;
+}
+
+int rbcpConfig::configure(const std::string& param) {
+    std::cout << "\nrbcpConfig::configure() called with parameter: \"" << param << "\"" << std::endl;
+
+    // 1. 解析 'deviceName.TYPE.action' 格式的字符串
+    size_t first_dot_pos = param.find('.');
+    if (first_dot_pos == std::string::npos) { /* ... 错误处理 ... */ return -1; }
+    std::string deviceName = param.substr(0, first_dot_pos);
+
+    size_t second_dot_pos = param.find('.', first_dot_pos + 1);
+    if (second_dot_pos == std::string::npos) { /* ... 错误处理 ... */ return -1; }
+    
+    std::string commandCataName = param.substr(first_dot_pos + 1, second_dot_pos - (first_dot_pos + 1));
+    std::string actionName = param.substr(second_dot_pos + 1);
+
+    if (deviceName.empty() || commandCataName.empty() || actionName.empty()) { /* ... 错误处理 ... */ return -1; }
+    
+    std::cout << "解析结果 -> 设备名: " << deviceName 
+              << ", 命令类型前缀: " << commandCataName 
+              << ", 执行动作: " << actionName << std::endl;
+
+    if (pConfig == nullptr) { std::cerr << "错误：pConfig 未初始化。\n"; return -1; }
+    
+    CommandList generatedPackets = buildAndPackageCommands(deviceName, commandCataName, actionName);
+
+    if (generatedPackets.empty() && !(typeid(commandCataName) == typeid(std::string) && commandCataName == "TPX" && actionName == "SomeActionWithoutPackets")) { // 示例：允许某些特定TPX动作不生成包
+        std::cout << "未生成任何命令包，或在处理过程中发生错误（也可能是该动作无需生成包）。\n";
+        // 根据业务逻辑决定是返回0还是-1
+    }
+
+    std::cout << "\n>>>>>> configure 函数收到的最终命令包列表 <<<<<<\n";
+    int packet_num = 1;
+    for (const auto& command : generatedPackets) {
+        std::visit(
+            [&packet_num](auto&& arg) {
+                using T = std::decay_t<decltype(arg)>;
+                if constexpr (std::is_same_v<T, CommandPacket>) {
+                    std::cout << "包 #" << packet_num++ << " (大小: " << arg.size() << " 字节) -> 数据 (大端序): 0x";
+                    for (const auto& byte : arg) {
+                        std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(byte);
+                    }
+                    std::cout << std::dec << std::endl;
+                } else if constexpr (std::is_same_v<T, DelayCommand>) {
+                    std::cout << "延时命令 #" << packet_num++ << " -> " << arg.microseconds << " 微秒" << std::endl;
+                }
+            },
+            command
+        );
+    }
+
+    if (generatedPackets.empty()) {
+        std::cout << "未生成任何命令包，或在处理过程中发生错误。\n";
+        return 0; // 或 -1
+    }
+
+     if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+        std::cerr << "错误：UDP 发送器未初始化或初始化失败，无法发送命令。\n";
+        return -1;
+    }
+
+    std::cout << "\n>>>>>> configure 函数准备通过已初始化的UDP发送器发送命令包 <<<<<<\n";
+    if (pUdpSocket_->sendPackets(generatedPackets)) {
+        std::cout << "所有命令包已尝试通过UDP发送。\n";
+    } else {
+        std::cout << "UDP发送过程中可能存在问题。\n";
+    }
+    std::cout << ">>>>>> UDP发送尝试完毕 <<<<<<\n";
+    
+    return 0;
+}
+void rbcpConfig::updateTpx4IdFrom(const std::string& commandCataName) {
+    size_t hyphen_pos = commandCataName.find('-');
+    
+    // 如果没有找到'-'，说明是旧格式或无需解析，直接返回
+    if (hyphen_pos == std::string::npos) {
+        return;
+    }
+
+    std::string id_str = commandCataName.substr(hyphen_pos + 1);
+    if (id_str.empty()) {
+        std::cerr << "警告：'" << commandCataName << "' 中的 '-' 后面没有ID。将使用当前ID。\n";
+        return;
+    }
+
+    try {
+        // 使用 stoul 将16进制字符串转换为 uint16_t
+        uint16_t parsed_id = static_cast<uint16_t>(std::stoul(id_str, nullptr, 2));
+        this->tpx4_id = parsed_id; // 更新成员变量 tpx4_id
+        std::cout << "  > 从 '" << commandCataName << "' 中成功解析并设置 TPX4 ID: 0x" << std::hex << this->tpx4_id << std::dec << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "警告：无法将 '" << id_str << "' 解析为有效的 TPX4 ID。将使用当前ID (0x"
+                  << std::hex << this->tpx4_id << std::dec << ")。错误: " << e.what() << std::endl;
+    }
+}
+std::vector<std::pair<std::string, std::shared_ptr<config::configNode>>> 
+getSortedChildrenByIndex(const std::shared_ptr<config::configNode>& parentNode) 
+{
+    if (!parentNode) {
+        return {}; // 如果父节点为空，返回空列表
+    }
+
+    const auto& childrenMap = parentNode->getChildren();
+    std::vector<std::pair<std::string, std::shared_ptr<config::configNode>>> sortedChildren(childrenMap.begin(), childrenMap.end());
+
+    // 假设键名固定为 "index<数字>" 格式进行排序
+    std::sort(sortedChildren.begin(), sortedChildren.end(),
+        [](const auto& a, const auto& b) {
+            try {
+                // "index" 字符串长度为5
+                return std::stoi(a.first.substr(5)) < std::stoi(b.first.substr(5));
+            } catch (const std::exception&) {
+                // 如果格式不符或解析失败，则按原始字符串顺序比较
+                return a.first < b.first;
+            }
+        });
+
+    return sortedChildren;
+}
+std::vector<uint8_t> hexStringToBytes(const std::string& hex) {
+    std::vector<uint8_t> bytes;
+    std::string hexStr = hex;
+
+    // 如果有 "0x" 或 "0X" 前缀，则移除
+    if (hexStr.rfind("0x", 0) == 0 || hexStr.rfind("0X", 0) == 0) {
+        hexStr = hexStr.substr(2);
+    }
+
+    // 如果长度为奇数，在前面补一个'0'，以凑成偶数个字符
+    if (hexStr.length() % 2 != 0) {
+        hexStr = "0" + hexStr;
+    }
+
+    bytes.reserve(hexStr.length() / 2);
+    for (size_t i = 0; i < hexStr.length(); i += 2) {
+        try {
+            std::string byteString = hexStr.substr(i, 2);
+            // 将两个十六进制字符转换为一个字节
+            uint8_t byte = static_cast<uint8_t>(std::stoul(byteString, nullptr, 16));
+            bytes.push_back(byte);
+        } catch (const std::exception& e) {
+            throw std::runtime_error("无效的十六进制字符串: " + hex);
+        }
+    }
+    return bytes;
+}
+CommandList rbcpConfig::buildAndPackageCommands(const std::string& deviceName,
+                                          const std::string& commandCataName,
+                                          const std::string& actionName) {
+
+    std::cout << "======== 开始为设备 '" << deviceName << "' 构建命令包，类型：'" << commandCataName << "', 动作：'" << actionName << "' ========\n";
+
+    CommandList packagedCommands;
+    CommandType type = stringToCommandType(commandCataName);
+    updateTpx4IdFrom(commandCataName);
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return packagedCommands;
+    }
+
+    auto commandCataNode = deviceRoot->getChild(commandCataName);
+    if (!commandCataNode) {
+        std::cerr << "错误：找不到命令类别节点 '" << commandCataName << "'\n";
+        return packagedCommands;
+    }
+
+    try {
+        switch (type) {
+            case CommandType::TPX4_CONFIG: {
+                std::cout << "处理 TPX4 配置命令...\n";
+
+                auto registersMapNode = deviceRoot->getChild("registersMap");
+                if (!registersMapNode) {
+                    std::cerr << "错误：TPX4配置命令需要一个 'registersMap' 节点用于查找寄存器定义。\n";
+                    return packagedCommands;
+                }
+
+                auto actionNode = commandCataNode->getChild(actionName);
+                if (!actionNode) {
+                    std::cerr << "错误：在 '" << commandCataName << "'下找不到动作节点 '" << actionName << "'。\n";
+                    return packagedCommands;
+                }
+
+                auto sortedChildren = getSortedChildrenByIndex(actionNode);
+
+                for (const auto& indexPair : sortedChildren) {
+                    const auto& commandNode = indexPair.second;
+                    if (commandNode->getChildren().empty()) continue;
+
+                    // --- Handle delay commands ---
+                    auto delayNode = commandNode->getChild("delay");
+                    if (delayNode && delayNode->getValue() && delayNode->getValue()->IsNumber()) {
+                        unsigned int delay_us = delayNode->getValue()->GetUint();
+                        packagedCommands.emplace_back(DelayCommand{delay_us});
+                        std::cout << "  > (TPX4) 添加了延时命令: " << delay_us << " 微秒\n";
+                        continue;
+                    }
+                    
+                    // ---  Look for and process the "R/W" flag ---
+                    auto rwNode = commandNode->getChild("R/W");
+                    if (rwNode && rwNode->getValue() && rwNode->getValue()->IsString()) {
+                        std::string rwValue = rwNode->getValue()->GetString();
+                        if (rwValue == "Read") {
+                            this->rw_flag = true;
+                        } else if (rwValue == "Write") {
+                            this->rw_flag = false;
+                        } else {
+                            std::cerr << "警告: 无效的 'R/W' 值 '" << rwValue << "'。将使用当前设置 ("
+                                      << (this->rw_flag ? "Read" : "Write") << ").\n";
+                        }
+                        std::cout << "  > (TPX4) 根据配置文件设置 R/W 标志为: "
+                                  << (this->rw_flag ? "Read (true)" : "Write (false)") << std::endl;
+                    }
+
+                    // Find the actual register command, excluding "R/W"
+                    std::string registerName;
+                    std::shared_ptr<config::configNode> fieldsToSetNode = nullptr;
+                    for (const auto& childPair : commandNode->getChildren()) {
+                        if (childPair.first != "R/W" && childPair.first != "delay") {
+                             registerName = childPair.first;
+                             fieldsToSetNode = childPair.second;
+                             break;
+                        }
+                    }
+
+                    if (registerName.empty() || !fieldsToSetNode) {
+                         std::cerr << "警告：在 '" << indexPair.first << "' 中未找到有效的寄存器命令。\n";
+                         continue;
+                    }
+
+                    auto registerDefNode = registersMapNode->getChild(registerName);
+                    if (!registerDefNode) {
+                        std::cerr << "警告：在 'registersMap' 中找不到寄存器 '" << registerName << "' 的定义。\n";
+                        continue;
+                    }
+
+                    auto addrNode = registerDefNode->getChild("address");
+                    auto sizeNode = registerDefNode->getChild("size_bits");
+                    if (!addrNode || !addrNode->getValue() || !addrNode->getValue()->IsString() ||
+                        !sizeNode || !sizeNode->getValue() || !sizeNode->getValue()->IsNumber()) {
+                        std::cerr << "警告：寄存器 '" << registerName << "' 的定义不完整。\n";
+                        continue;
+                    }
+
+                    int size_bits = sizeNode->getValue()->GetInt();
+                    if (size_bits <= 0) {
+                        std::cerr << "警告：寄存器 '" << registerName << "' 的 size_bits 无效。跳过。\n";
+                        continue;
+                    }
+
+                    uint16_t reg_addr;
+                    try {
+                         reg_addr = static_cast<uint16_t>(std::stoul(addrNode->getValue()->GetString(), nullptr, 0));
+                    } catch (const std::exception&) {
+                        std::cerr << "警告：转换寄存器 '" << registerName << "' 地址失败。跳过。\n";
+                        continue;
+                    }
+
+                    size_t num_payload_bytes = (size_bits + 7) / 8;
+                    std::vector<uint8_t> payload(num_payload_bytes, 0);
+
+                    auto allFieldNode = fieldsToSetNode->getChild("ALL");
+                    if (allFieldNode && allFieldNode->getValue() && allFieldNode->getValue()->IsString()) {
+                        std::string hexValueStr = allFieldNode->getValue()->GetString();
+                        std::vector<uint8_t> parsed_bytes = hexStringToBytes(hexValueStr);
+
+                        if (parsed_bytes.size() > num_payload_bytes) {
+                            throw std::runtime_error("寄存器 '" + registerName + "' 的 'ALL' 字段值长度 ("
+                                                     + std::to_string(parsed_bytes.size()) + "字节) 超出其定义大小 ("
+                                                     + std::to_string(num_payload_bytes) + "字节)。");
+                        }
+                        
+                        std::copy(parsed_bytes.begin(), parsed_bytes.end(),
+                                  payload.begin() + (num_payload_bytes - parsed_bytes.size()));
+
+                    } else {
+                        auto fieldsDefNodeInMap = deviceRoot->getChild("registersMap")->getChild(registerName)->getChild("fields");
+                        if (!fieldsDefNodeInMap) {
+                            std::cerr << "警告：找不到寄存器 '" << registerName << "' 的字段定义。跳过。\n";
+                            continue;
+                        }
+
+                        for (const auto& fieldPair : fieldsToSetNode->getChildren()) {
+                            const std::string& fieldName = fieldPair.first;
+                            if (fieldName == "ALL") continue;
+
+                            const auto& fieldValueNode = fieldPair.second;
+                            
+
+                            uint64_t fieldValue;
+                            if (!fieldValueNode || !fieldValueNode->getValue()) {
+                                std::cerr << "警告：字段 '" << fieldName << "' 值节点无效。跳过。\n";
+                                continue;
+                            }
+
+                            if (fieldValueNode->getValue()->IsNumber()) {
+                                // 如果是数字，直接获取
+                                fieldValue = fieldValueNode->getValue()->GetUint64();
+                            } else if (fieldValueNode->getValue()->IsString()) {
+                                // 如果是字符串，尝试按十六进制解析
+                                std::string strValue = fieldValueNode->getValue()->GetString();
+                                try {
+                                    // 使用 stoull 解析，基数0可以自动处理 "0x" 前缀
+                                    fieldValue = std::stoull(strValue, nullptr, 0);
+                                } catch (const std::exception& e) {
+                                    std::cerr << "警告：无法将字段 '" << fieldName << "' 的字符串值 '" << strValue << "' 解析为数字。错误: " << e.what() << "。跳过。\n";
+                                    continue;
+                                }
+                            } else {
+                                // 如果既不是数字也不是字符串，则为无效类型
+                                std::cerr << "警告：字段 '" << fieldName << "' 的值既不是数字也不是字符串。跳过。\n";
+                                continue;
+                            }
+
+
+                            auto fieldDefNode = fieldsDefNodeInMap->getChild(fieldName);
+                            if (!fieldDefNode || !fieldDefNode->getValue() || !fieldDefNode->getValue()->IsString()) {
+                                std::cerr << "警告：找不到字段 '" << fieldName << "' 的定义。跳过。\n";
+                                continue;
+                            }
+
+                            std::string bit_range_str = fieldDefNode->getValue()->GetString();
+                            std::pair<int, int> bit_info = parse_bits(bit_range_str);
+
+                            if (bit_info.first + bit_info.second > 64) {
+                                uint64_t max_field_value = (bit_info.second >= 64) ? UINT64_MAX : ((1ULL << bit_info.second) - 1);
+                                fieldValue &= max_field_value;
+
+                                int start_bit = bit_info.first;
+                                for (int bit_idx = 0; bit_idx < bit_info.second && bit_idx < 64; ++bit_idx) {
+                                    if ((fieldValue & (1ULL << bit_idx)) != 0) {
+                                        int target_bit = start_bit + bit_idx;
+                                        int byte_pos = num_payload_bytes - 1 - (target_bit / 8);
+                                        int bit_pos = target_bit % 8;
+
+                                        if (byte_pos >= 0 && static_cast<size_t>(byte_pos) < payload.size()) {
+                                            payload[byte_pos] |= (1 << bit_pos);
+                                        }
+                                    }
+                                }
+                            } else {
+                                uint64_t mask = (bit_info.second >= 64) ? UINT64_MAX : (1ULL << bit_info.second) - 1;
+                                uint64_t value_to_place = (fieldValue & mask) << bit_info.first;
+
+                                for (size_t i = 0; i < 8 && (i * 8 < static_cast<size_t>(size_bits)); ++i) {
+                                    int current_byte_pos = num_payload_bytes - 1 - i;
+                                    if (current_byte_pos >= 0 && static_cast<size_t>(current_byte_pos) < payload.size()) {
+                                        payload[current_byte_pos] |= static_cast<uint8_t>(value_to_place >> (i * 8));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // This `update` call already uses `this->rw_flag`, so it automatically picks up the new setting
+                    TPX4ConfigCommand cmd;
+                    cmd.update(reg_addr, payload, tpx4_id, sync_header, chip_id, rw_flag);
+                    packagedCommands.emplace_back(cmd.pack());
+                }
+                break;
+            }
+
+            case CommandType::REGISTER_CONFIG:
+            case CommandType::CLOCK_CONFIG: {
+                std::string typeStr = (type == CommandType::REGISTER_CONFIG) ? "Register" : "Clock";
+                std::cout << "处理 " << typeStr << " 配置命令...\n";
+
+                auto actionObjectNode = commandCataNode->getChild(actionName);
+                if (!actionObjectNode) {
+                    std::cerr << "错误：在类别 '" << commandCataName << "' 下找不到动作对象节点 '" << actionName << "'。\n";
+                    return packagedCommands;
+                }
+                
+                auto sortedChildren = getSortedChildrenByIndex(actionObjectNode);
+
+                for (const auto& entryPair : sortedChildren) {
+                    const std::string& commandKey = entryPair.first;
+                    const auto& commandDetailsNode = entryPair.second;
+
+                    if (!commandDetailsNode) {
+                        std::cerr << "警告：命令条目 '" << commandKey << "' 的节点无效。跳过。\n";
+                        continue;
+                    }
+                    auto delayNode = commandDetailsNode->getChild("delay");            
+                    if (delayNode && delayNode->getValue() && delayNode->getValue()->IsNumber()) {
+                        unsigned int delay_us = delayNode->getValue()->GetUint();
+                        packagedCommands.emplace_back(DelayCommand{delay_us});
+                        std::cout << "  > (" << typeStr << ") 添加了延时命令: " << delay_us << " 微秒\n";
+                        continue; // Skip to next item in the loop
+                    }
+                    
+                    // --- NEW: Look for and process the "R/W" flag ---
+                    auto rwNode = commandDetailsNode->getChild("R/W");
+                    if (rwNode && rwNode->getValue() && rwNode->getValue()->IsString()) {
+                        std::string rwValue = rwNode->getValue()->GetString();
+                         if (rwValue == "Read") {
+                            this->rw_flag = true;
+                        } else if (rwValue == "Write") {
+                            this->rw_flag = false;
+                        } else {
+                            std::cerr << "警告: 无效的 'R/W' 值 '" << rwValue << "'。将使用当前设置 ("
+                                      << (this->rw_flag ? "Read" : "Write") << ").\n";
+                        }
+                        std::cout << "  > (" << typeStr << ") 根据配置文件设置 R/W 标志为: "
+                                  << (this->rw_flag ? "Read (true)" : "Write (false)") << std::endl;
+                    }
+
+                    auto addressChildNode = commandDetailsNode->getChild("address");
+                    auto dataChildNode = commandDetailsNode->getChild("data");
+
+                    if (!addressChildNode || !addressChildNode->getValue() || !addressChildNode->getValue()->IsString() ||
+                        !dataChildNode || !dataChildNode->getValue() || !dataChildNode->getValue()->IsString()) {
+                        std::cerr << "警告：命令条目 '" << commandKey << "' 在 '" << commandCataName << "." << actionName
+                                  << "' 中缺少 'address' 或 'data' 字段。跳过。\n";
+                        continue;
+                    }
+
+                    std::string address_str = addressChildNode->getValue()->GetString();
+                    std::cout<<""<<"address_str: "<<address_str<<std::endl;
+                    std::string data_str = dataChildNode->getValue()->GetString();
+                    std::cout<<""<<"data_str: "<<data_str<<std::endl;
+                    uint16_t address_val;
+
+                    try {
+                        address_val = static_cast<uint16_t>(std::stoul(address_str, nullptr, 16));
+                    } catch (const std::exception& e) {
+                        std::cerr << "警告：转换命令条目 '" << commandKey << "' 的地址 ('" << address_str << "') 失败: " << e.what() << "。跳过。\n";
+                        continue;
+                    }
+
+                    if (type == CommandType::REGISTER_CONFIG) {
+                        RegisterConfigCommand cmd;
+                        uint32_t data_val;
+                        try {
+                            data_val = static_cast<uint32_t>(std::stoul(data_str, nullptr, 16));
+                        } catch (const std::exception& e) {
+                            std::cerr << "警告：转换命令条目 '" << commandKey << "' 的数据 ('" << data_str << "') 失败: " << e.what() << "。跳过。\n";
+                            continue;
+                        }
+                        // --- MODIFIED: Use rw_flag to determine the operation type (1 for read, 0 for write) ---
+                        uint16_t op_type = (this->rw_flag ? 1 : 0);
+                        std::cout<<"address_val: 0x"<<std::hex<<address_val<<std::dec
+                                 <<", data_val: 0x"<<std::hex<<data_val<<std::dec
+                                 <<", op_type: "<<op_type<<std::endl;
+                        cmd.update(address_val, data_val, op_type);
+                        packagedCommands.emplace_back(cmd.pack());
+                    } else { // CLOCK_CONFIG
+                        ClockChipConfigCommand cmd;
+                        uint8_t data_val;
+                        try {
+                            data_val = static_cast<uint8_t>(std::stoul(data_str, nullptr, 0));
+                        } catch (const std::exception& e) {
+                            std::cerr << "警告：转换命令条目 '" << commandKey << "' 的数据 ('" << data_str << "') 失败: " << e.what() << "。跳过。\n";
+                            continue;
+                        }
+                        // Note: ClockChipConfigCommand does not have an R/W parameter in update, so no change here.
+                        cmd.update(address_val, data_val);
+                        packagedCommands.emplace_back(cmd.pack());
+                    }
+                }
+                break;
+            }
+
+            case CommandType::UNKNOWN:
+            default:
+                std::cerr << "错误：未知的命令类别 '" << commandCataName << "'\n";
+                break;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "在构建命令包时捕获到异常: " << e.what() << std::endl;
+        packagedCommands.clear();
+    }
+
+    std::cout << "======== 命令包构建完成，共生成 " << packagedCommands.size() << " 个数据包/延时命令 ========\n";
+    return packagedCommands;
+}
+
+
+std::pair<int, int> rbcpConfig::parse_bits(const std::string& bit_str) {
+    if (bit_str.empty() || bit_str.front() != '[' || bit_str.back() != ']') { throw std::runtime_error("格式错误：位字符串必须由[]包裹，例如 '[7:4]'"); }
+    std::string inner = bit_str.substr(1, bit_str.length() - 2);
+    size_t colon_pos = inner.find(':');
+    if (colon_pos == std::string::npos) { return {std::stoi(inner), 1}; } 
+    else {
+        int high = std::stoi(inner.substr(0, colon_pos));
+        int low = std::stoi(inner.substr(colon_pos + 1));
+        if (high < low) throw std::runtime_error("格式错误：位定义中高位不能小于低位");
+        return {low, high - low + 1};
+    }
+}
+
+void rbcpConfig::startListening() {
+    // 如果线程已在运行，则直接返回
+    if (listening_active_) {
+        std::cout << "监听线程已在运行中。\n";
+        return;
+    }
+    
+    // 检查 UdpSocket 是否已准备好
+    if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+        std::cerr << "错误: UdpSocket 未初始化，无法启动监听线程。\n";
+        return;
+    }
+
+    // 启动线程
+    listening_active_ = true;
+    listener_thread_ = std::thread(&rbcpConfig::receiveLoop, this);
+    std::cout << "UDP 监听线程已启动。\n";
+}
+
+// 实现注册回调的函数
+void rbcpConfig::registerDataCallback(DataReceivedCallback callback) {
+    this->data_callback_ = callback;
+    std::cout << "Data received callback has been registered." << std::endl;
+}
+
+void rbcpConfig::receiveLoop() {
+    pUdpSocket_->setReceiveTimeout(1, 0); 
+
+    std::cout << "接收循环已进入工作状态，等待数据...\n";
+
+    while (listening_active_) {
+        std::vector<uint8_t> buffer;
+        std::string source_ip;
+        int source_port;
+
+        ssize_t bytes_received = pUdpSocket_->receivePacket(buffer, source_ip, source_port);
+
+        if (bytes_received > 0) {
+            // 打印到控制台 (可以保留用于调试)
+           // std::cout << "\n[接收线程] << 收到来自 " << source_ip << ":" << source_port << " 的响应...\n";
+            
+            // --- 回调函数 ---
+            if (data_callback_) {
+                // 如果回调函数已经被注册，就调用它，把数据传递出去
+                data_callback_(buffer, source_ip, source_port);
+            }
+
+        } else if (bytes_received == 0) {
+            continue;
+        } else {
+            std::cerr << "[接收线程] !! 接收数据时发生错误。\n";
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+
+    std::cout << "接收循环已结束。\n";
+}
+
+// 直接写寄存器（通过地址和数据）
+int rbcpConfig::writeRegisterDirect(uint16_t address, uint32_t data, bool isRead) {
+    std::cout << "[rbcpConfig] 直接写寄存器 - 地址: 0x" << std::hex << address 
+              << ", 数据: 0x" << data << std::dec 
+              << ", 操作: " << (isRead ? "Read" : "Write") << std::endl;
+
+    if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+        std::cerr << "错误：UDP发送器未初始化。\n";
+        return -1;
+    }
+
+    RegisterConfigCommand cmd;
+    uint16_t op_type = (isRead ? 1 : 0);
+    cmd.update(address, data, op_type);
+    
+    CommandList commands;
+    commands.emplace_back(cmd.pack());
+
+    if (pUdpSocket_->sendPackets(commands)) {
+        std::cout << "寄存器写入命令已发送。\n";
+        return 0;
+    } else {
+        std::cerr << "寄存器写入命令发送失败。\n";
+        return -1;
+    }
+}
+
+// 通过寄存器名称写寄存器（普通寄存器）
+int rbcpConfig::writeRegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value) {
+    std::cout << "[rbcpConfig] 通过名称写寄存器 - 设备: " << deviceName 
+              << ", 寄存器: " << registerName 
+              << ", 值: " << value << std::endl;
+
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+
+    // 从配置中获取寄存器的地址
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+
+    auto addrNode = registerDefNode->getChild("address");
+    if (!addrNode || !addrNode->getValue() || !addrNode->getValue()->IsString()) {
+        std::cerr << "错误：寄存器 '" << registerName << "' 缺少有效的地址定义。\n";
+        return -1;
+    }
+
+    uint16_t reg_addr;
+    try {
+        reg_addr = static_cast<uint16_t>(std::stoul(addrNode->getValue()->GetString(), nullptr, 0));
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器地址失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    uint32_t reg_value;
+    try {
+        reg_value = static_cast<uint32_t>(std::stoul(value, nullptr, 0));
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器值失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    // 固定为写操作
+    return writeRegisterDirect(reg_addr, reg_value, false);
+}
+
+// 通过寄存器名称写TPX4寄存器
+int rbcpConfig::writeTPX4RegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value) {
+    std::cout << "[rbcpConfig] 通过名称写TPX4寄存器 - 设备: " << deviceName 
+              << ", 寄存器: " << registerName 
+              << ", 值: " << value << std::endl;
+
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+
+    auto addrNode = registerDefNode->getChild("address");
+    auto sizeNode = registerDefNode->getChild("size_bits");
+    if (!addrNode || !addrNode->getValue() || !addrNode->getValue()->IsString() ||
+        !sizeNode || !sizeNode->getValue() || !sizeNode->getValue()->IsNumber()) {
+        std::cerr << "错误：寄存器 '" << registerName << "' 的定义不完整。\n";
+        return -1;
+    }
+
+    uint16_t reg_addr;
+    try {
+        reg_addr = static_cast<uint16_t>(std::stoul(addrNode->getValue()->GetString(), nullptr, 0));
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器地址失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    int size_bits = sizeNode->getValue()->GetInt();
+    size_t num_payload_bytes = (size_bits + 7) / 8;
+
+    // 将值转换为字节数组
+    std::vector<uint8_t> payload;
+    try {
+        payload = hexStringToBytes(value);
+        if (payload.size() > num_payload_bytes) {
+            std::cerr << "警告：值的字节长度 (" << payload.size() 
+                      << ") 超过寄存器大小 (" << num_payload_bytes << ")，将被截断。\n";
+            payload.resize(num_payload_bytes);
+        } else if (payload.size() < num_payload_bytes) {
+            // 在前面补0
+            payload.insert(payload.begin(), num_payload_bytes - payload.size(), 0);
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器值失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+        std::cerr << "错误：UDP发送器未初始化。\n";
+        return -1;
+    }
+
+    TPX4ConfigCommand cmd;
+    // 固定为写操作 (rw_flag = false)
+    cmd.update(reg_addr, payload, tpx4_id, sync_header, chip_id, false);
+    
+    CommandList commands;
+    commands.emplace_back(cmd.pack());
+
+    if (pUdpSocket_->sendPackets(commands)) {
+        std::cout << "TPX4寄存器写入命令已发送。\n";
+        return 0;
+    } else {
+        std::cerr << "TPX4寄存器写入命令发送失败。\n";
+        return -1;
+    }
+}
+
+// 通过寄存器名称读寄存器（普通寄存器）
+int rbcpConfig::readRegisterByName(const std::string& deviceName, const std::string& registerName) {
+    std::cout << "[rbcpConfig] 通过名称读寄存器 - 设备: " << deviceName 
+              << ", 寄存器: " << registerName << std::endl;
+
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+
+    // 从配置中获取寄存器的地址
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+
+    auto addrNode = registerDefNode->getChild("address");
+    if (!addrNode || !addrNode->getValue() || !addrNode->getValue()->IsString()) {
+        std::cerr << "错误：寄存器 '" << registerName << "' 缺少有效的地址定义。\n";
+        return -1;
+    }
+
+    uint16_t reg_addr;
+    try {
+        reg_addr = static_cast<uint16_t>(std::stoul(addrNode->getValue()->GetString(), nullptr, 0));
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器地址失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    // 固定为读操作，数据字段对读操作无意义，传0
+    return writeRegisterDirect(reg_addr, 0, true);
+}
+
+// 通过寄存器名称读TPX4寄存器
+int rbcpConfig::readTPX4RegisterByName(const std::string& deviceName, const std::string& registerName) {
+    std::cout << "[rbcpConfig] 通过名称读TPX4寄存器 - 设备: " << deviceName 
+              << ", 寄存器: " << registerName << std::endl;
+
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+
+    auto addrNode = registerDefNode->getChild("address");
+    auto sizeNode = registerDefNode->getChild("size_bits");
+    if (!addrNode || !addrNode->getValue() || !addrNode->getValue()->IsString() ||
+        !sizeNode || !sizeNode->getValue() || !sizeNode->getValue()->IsNumber()) {
+        std::cerr << "错误：寄存器 '" << registerName << "' 的定义不完整。\n";
+        return -1;
+    }
+
+    uint16_t reg_addr;
+    try {
+        reg_addr = static_cast<uint16_t>(std::stoul(addrNode->getValue()->GetString(), nullptr, 0));
+    } catch (const std::exception& e) {
+        std::cerr << "错误：转换寄存器地址失败: " << e.what() << "\n";
+        return -1;
+    }
+
+    int size_bits = sizeNode->getValue()->GetInt();
+    size_t num_payload_bytes = (size_bits + 7) / 8;
+
+    // 读操作：payload 填充为0
+    std::vector<uint8_t> payload(num_payload_bytes, 0);
+
+    if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
+        std::cerr << "错误：UDP发送器未初始化。\n";
+        return -1;
+    }
+
+    TPX4ConfigCommand cmd;
+    // 固定为读操作 (rw_flag = true)
+    cmd.update(reg_addr, payload, tpx4_id, sync_header, chip_id, true);
+    
+    CommandList commands;
+    commands.emplace_back(cmd.pack());
+
+    if (pUdpSocket_->sendPackets(commands)) {
+        std::cout << "TPX4寄存器读取命令已发送。\n";
+        return 0;
+    } else {
+        std::cerr << "TPX4寄存器读取命令发送失败。\n";
+        return -1;
+    }
+}
+
+// 自动选择寄存器类型并读取
+int rbcpConfig::readRegisterAuto(const std::string& deviceName, const std::string& registerName) {
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+
+    // 若定义中存在 size_bits，则按 TPX4 方式处理；否则按普通寄存器处理
+    auto sizeNode = registerDefNode->getChild("size_bits");
+    if (sizeNode && sizeNode->getValue() && sizeNode->getValue()->IsNumber()) {
+        return readTPX4RegisterByName(deviceName, registerName);
+    }
+    return readRegisterByName(deviceName, registerName);
+}
+
+// 基于 registersMap 自动判断寄存器类型并写入
+int rbcpConfig::writeRegisterAuto(const std::string& deviceName, const std::string& registerName, const std::string& value) {
+    if (!pConfig) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        return -1;
+    }
+    auto deviceRoot = (*pConfig)[deviceName];
+    if (!deviceRoot) {
+        std::cerr << "错误：找不到设备节点 '" << deviceName << "'\n";
+        return -1;
+    }
+    auto registersMapNode = deviceRoot->getChild("registersMap");
+    if (!registersMapNode) {
+        std::cerr << "错误：找不到 'registersMap' 节点。\n";
+        return -1;
+    }
+    auto registerDefNode = registersMapNode->getChild(registerName);
+    if (!registerDefNode) {
+        std::cerr << "错误：在 'registersMap' 中找不到寄存器 '" << registerName << "'。\n";
+        return -1;
+    }
+    auto sizeNode = registerDefNode->getChild("size_bits");
+    if (sizeNode && sizeNode->getValue() && sizeNode->getValue()->IsNumber()) {
+        return writeTPX4RegisterByName(deviceName, registerName, value);
+    }
+    return writeRegisterByName(deviceName, registerName, value);
+}

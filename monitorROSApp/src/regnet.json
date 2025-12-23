@@ -1,0 +1,22 @@
+{
+    "cata": "Reg",
+    "NetInit": {
+        "index0": {
+            "address": "0003",
+            "data":"00000000"
+        },
+        "index1": {
+            "delay":2000000
+        },
+        "index2": {
+            "address": "0003",
+            "data":"00000001"
+        },
+        "index3": {
+            "delay":2000000
+        },
+        "index4": {
+            "address": "0005",
+            "data":"0x7ff9",
+            "R/W":"Read"
+        }}}

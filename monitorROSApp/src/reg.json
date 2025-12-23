@@ -1,0 +1,71 @@
+{
+    "cata": "Reg",
+    "Init": {
+
+
+        "index0": {
+            "address": "2103",
+            "data":"00000000"
+        },
+        "index1": {
+            "delay":2000000
+        },
+        "index2": {
+            "address": "2103",
+            "data":"00000001"
+        },
+        "index3": {
+            "delay":2000000
+        },
+        "index4": {
+            "address": "0002",
+            "data":"00000001"
+        },
+        "index5": {
+            "delay":2000000
+        },
+        "index6": {
+            "address": "0002",
+            "data":"00000000"
+        },
+        "index7": {
+            "delay":2000000
+        },
+        "index8": {
+            "address": "2001",
+            "data":"00000064"
+        },
+        "index9": {
+            "delay":2000000
+        },
+        "index10":{
+            "address":"2011",
+            "data":"00000000"
+
+    },
+    "index11":{
+        "address":"2011",
+        "data":"00000000",
+        "R/W":"Read"
+
+    },
+    "index16":{
+        "address":"2001",
+        "data":"00011100",
+        "R/W":"Read"
+
+    },    
+    "index17":{
+        "address":"0005",
+        "data":"0x0",
+        "R/W":"Write"
+
+    },
+        "index18":{
+        "address":"0005",
+        "data":"0xF",
+        "R/W":"Write"
+
+    }
+    }
+}

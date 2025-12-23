@@ -1,0 +1,54 @@
+{      "cata": "TPX-1111",
+        "Pulse": {
+          "index1": {
+            "TestPulseConf": {
+            "tp_phase": 0,
+            "tp_enable": 1,
+            "link_shutter_tp": 1,
+            "select_digital_tp": 1,
+            "shutter2tp_lat": 16
+            },
+            "R/W": "Write"
+            
+          },
+          "index2": {
+            "Test_pulse_number_register": {
+               "TP_number": 10000
+            }
+          },
+          "index3": {
+            "Test_pulse_enable_register": {
+              "TP_period_on": 1600
+            }
+          },
+         
+          "index4": {
+            "Test_pulse_disable_register": {
+              "TP_period_off": 18000
+            }
+          },
+          
+          "index5": {
+            "TestPulseEnBottom0": {
+              "ALL": "0xffff"
+            }
+          },
+
+          "index6": {
+            "TestPulseEnTop0": {
+              "enable": "0x0001"
+            }
+          },
+          "index7": {
+            "delay": 10
+          },
+
+          "index8": {
+            "MatrixCtrl": {
+              "matrix_op_code": 5
+            }
+          }
+
+          
+        }
+      }

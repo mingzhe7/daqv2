@@ -1,0 +1,5 @@
+epicsEnvSet("ARCH","linux-aarch64") 
+epicsEnvSet("IOC","iocmonitorDAQ")
+epicsEnvSet("TOP","/home/egcs/scratch0/work/daq-v01/asynROS_monitor_zhangmz")
+epicsEnvSet("EPICS_BASE","/home/egcs/scratch0/tool/base-7.0.9")
+epicsEnvSet("asyn","/home/egcs/scratch0/tool/asyn-R4-45") 

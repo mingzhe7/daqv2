@@ -1,0 +1,179 @@
+{      "cata": "TPX-1111",
+        "pulse": {
+          "index1": {
+            "TestPulseConf": {
+            "tp_phase": 0,
+            "tp_enable": 1,
+            "link_shutter_tp": 1,
+            "select_digital_tp": 1,
+            "shutter2tp_lat": 16
+            },
+            "R/W": "Write"
+            
+          },
+          "index2": {
+            "Test_pulse_number_register": {
+               "TP_number": 3
+            }
+          },
+          "index3": {
+            "Test_pulse_enable_register": {
+              "TP_period_on": 1600
+            }
+          },
+         
+          "index4": {
+            "Test_pulse_disable_register": {
+              "TP_period_off": 3200
+            }
+          },
+          
+          "index5": {
+            "TestPulseEnBottom0": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index6": {
+            "TestPulseEnBottom1": {
+              "ALL": "0x0000"
+            }
+          },
+          "index7": {
+           "TestPulseEnBottom2": {
+              "ALL": "0x0000"
+            }
+          },
+          "index8": {
+            "TestPulseEnBottom3": {
+              "ALL": "0x0000"
+            }
+          },
+          "index9": {
+            "TestPulseEnBottom4": {
+              "ALL": "0x0000"
+            }
+          },
+          "index10": {
+            "TestPulseEnBottom5": {
+              "ALL": "0x0000"
+            }
+          },
+          "index11": {
+            "TestPulseEnBottom6": {
+              "ALL": "0x0000"
+            }
+          },
+          "index12": {
+            "TestPulseEnBottom7": {
+              "ALL": "0x0000"
+            }
+          },
+          "index13": {
+            "TestPulseEnBottom8": {
+              "ALL": "0x0000"
+            }
+          },
+          "index14": {
+            "TestPulseEnBottom9": {
+              "ALL": "0x0000"
+            }
+          },
+          "index15": {
+            "TestPulseEnBottom10": {
+              "ALL": "0x0000"
+            }
+          },
+          "index16": {
+            "TestPulseEnBottom11": {
+              "ALL": "0x0000"
+            }
+          },
+          "index17": {
+            "TestPulseEnBottom12": {
+              "ALL": "0x0000"
+            }
+          },
+          "index18": {
+            "TestPulseEnBottom13": {
+              "ALL": "0x0000"
+            }
+          },
+          "index19": {
+            "TestPulseEnTop0": {
+              "enable": "0xFFFF"
+            }
+          },
+          "index20": {
+            "TestPulseEnTop1": {
+              "ALL": "0x0000"
+            }
+          },
+          "index21": {
+            "TestPulseEnTop2": {
+              "ALL": "0x0000"
+            }
+          },
+          "index22": {
+            "TestPulseEnTop3": {
+              "ALL": "0x0000"
+            }
+          },
+          "index23": {
+            "TestPulseEnTop4": {
+              "ALL": "0x0000"
+            }
+          },
+          "index24": {
+            "TestPulseEnTop5": {
+              "ALL": "0x0000"
+            }
+          },
+          "index25": {
+            "TestPulseEnTop6": {
+              "enable": "0x0000"
+            }
+          },
+          "index26": {
+            "TestPulseEnTop7": {
+              "ALL": "0x0000"
+            }
+          },
+          "index27": {
+            "TestPulseEnTop8": {
+              "ALL": "0x0000"
+            }
+          },
+          "index28": {
+            "TestPulseEnTop9": {
+              "ALL": "0x0000"
+            }
+          },
+          "index29": {
+            "TestPulseEnTop10": {
+              "ALL": "0x0000"
+            }
+          },
+          "index30": {
+            "TestPulseEnTop11": {
+              "ALL": "0x0000"
+            }
+          },
+          "index31": {
+            "TestPulseEnTop12": {
+              "ALL": "0x0000"
+            }
+          },
+          "index32": {
+            "TestPulseEnTop13": {
+              "enable": "0x0000"
+            }
+          },
+          "index33": {
+            "MatrixCtrl": {
+              "matrix_op_code": 5
+            }
+          }
+          
+          
+        }
+      }

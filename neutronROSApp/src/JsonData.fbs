@@ -1,0 +1,11 @@
+namespace Data.Run;
+
+file_identifier "json";
+
+table JsonData {
+  pack_id:uint32;
+  json:string;
+  description:string;
+}
+
+root_type JsonData;

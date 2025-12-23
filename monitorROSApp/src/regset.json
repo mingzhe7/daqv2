@@ -1,0 +1,8 @@
+{
+    "cata": "Reg",
+    "SFP": {
+        "index0": {
+            "address": "2009",
+            "data":"00000001",
+            "R/W":"Write"
+        }}}

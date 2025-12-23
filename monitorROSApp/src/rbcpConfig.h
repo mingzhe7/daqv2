@@ -1,0 +1,87 @@
+#ifndef rbcpConfig_h
+#define rbcpConfig_h
+
+#include "rbcpConfigBase.h"
+#include <string>
+#include <vector>
+#include <cstdint>
+#include <map>
+#include <iostream>
+#include <utility> // for std::pair
+#include <stdexcept> // for std::runtime_error
+#include <algorithm> // for std::copy
+#include <memory> // for std::shared_ptr
+#include "cmdPacker.h"
+//#include "UdpSender.h"
+#include "UdpSocket.h"
+#include <variant>  
+#include <thread>   
+#include <atomic>
+// 定义命令类型
+enum class CommandType {
+    TPX4_CONFIG,
+    REGISTER_CONFIG,
+    CLOCK_CONFIG,
+    UNKNOWN
+};
+
+// // 为返回的命令包和命令包列表定义清晰的类型别名
+
+// using CommandPacket = std::vector<uint8_t>;
+
+
+// //  定义一个新的“命令”类型，它可以是一个数据包，也可以是一个延时命令
+// using CommandPackets = std::variant<CommandPacket, DelayCommand>;
+
+// // 定义新的命令列表类型，以替代旧的 CommandPacketList
+// using CommandList = std::vector<CommandPackets>;
+using DataReceivedCallback = std::function<void(const std::vector<uint8_t>&, const std::string&, int)>;
+class rbcpConfig : public rbcpConfigBase {
+public:
+    rbcpConfig();
+    ~rbcpConfig();
+
+    // 继承的虚函数
+    int init(const std::string& param) ;
+    int start() override;
+    int stop() override;
+    int set(uint16_t tpx4ID, uint8_t syncHeader,uint16_t chipID, bool rwFLag);
+
+    int configure(const std::string& param);
+    void startListening();//启动监听
+    void stopListening();//停止监听
+    void registerDataCallback(DataReceivedCallback callback);
+    
+    // 直接写寄存器的接口
+    int writeRegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value);
+    int writeRegisterDirect(uint16_t address, uint32_t data, bool isRead = false);
+    int writeTPX4RegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value);
+    
+    // 读寄存器的接口
+    int readRegisterByName(const std::string& deviceName, const std::string& registerName);
+    int readTPX4RegisterByName(const std::string& deviceName, const std::string& registerName);
+    // 自动选择寄存器类型（根据寄存器定义自动判断 TPX4/普通）
+    int readRegisterAuto(const std::string& deviceName, const std::string& registerName);
+    int writeRegisterAuto(const std::string& deviceName, const std::string& registerName, const std::string& value);
+
+private:
+    // 将这些函数作为类的私有成员，以实现更好的封装
+    CommandList buildAndPackageCommands(const std::string& deviceName, 
+                                                      const std::string& commandCataName,
+                                                      const std::string& actionName);
+    std::pair<int, int> parse_bits(const std::string& bit_str);
+    
+    void receiveLoop();//接收函数
+    uint16_t tpx4_id; 
+    uint8_t sync_header;
+    uint16_t chip_id;
+    bool rw_flag;
+    void updateTpx4IdFrom(const std::string& commandCataName); 
+   // std::unique_ptr<UdpSender> pUdpSender_;
+    std::unique_ptr<UdpSocket> pUdpSocket_;
+    std::thread listener_thread_;
+    std::atomic<bool> listening_active_{false}; // 初始化为 false
+    DataReceivedCallback data_callback_;
+};
+
+#endif

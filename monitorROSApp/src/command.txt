@@ -1,0 +1,1 @@
+valgrind --tool=memcheck          --leak-check=full          --show-leak-kinds=all          --track-origins=yes          --log-file="valgrind-output.txt"          ../../bin/linux-aarch64/monitorROS st.cmd

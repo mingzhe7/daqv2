@@ -1,0 +1,277 @@
+{
+  "cata": "TPX-1111",
+  "PixConfig": {
+    "index1": {
+      "BroadcastEnableBot0": {
+        "ALL": "FFFF"
+      }
+    },
+    "index2": {
+      "BroadcastEnableBot1": {
+        "ALL": "FFFF"
+      }
+    },
+    "index3": {
+      "BroadcastEnableBot2": {
+        "ALL": "FFFF"
+      }
+    },
+    "index4": {
+      "BroadcastEnableBot3": {
+        "ALL": "FFFF"
+      }
+    },
+    "index5": {
+      "BroadcastEnableBot4": {
+        "ALL": "FFFF"
+      }
+    },
+    "index6": {
+      "BroadcastEnableBot5": {
+        "ALL": "FFFF"
+      }
+    },
+    "index7": {
+      "BroadcastEnableBot6": {
+        "ALL": "FFFF"
+      }
+    },
+    "index8": {
+      "BroadcastEnableBot7": {
+        "ALL": "FFFF"
+      }
+    },
+    "index9": {
+      "BroadcastEnableBot8": {
+        "ALL": "FFFF"
+      }
+    },
+    "index10": {
+      "BroadcastEnableBot9": {
+        "ALL": "FFFF"
+      }
+    },
+    "index11": {
+      "BroadcastEnableBot10": {
+        "ALL": "FFFF"
+      }
+    },
+    "index12": {
+      "BroadcastEnableBot11": {
+        "ALL": "FFFF"
+      }
+    },
+    "index13": {
+      "BroadcastEnableBot12": {
+        "ALL": "FFFF"
+      }
+    },
+    "index14": {
+      "BroadcastEnableBot13": {
+        "ALL": "FFFF"
+      }
+    },
+    "index15": {
+      "BroadcastEnableTop0": {
+        "ALL": "FFFF"
+      }
+    },
+    "index16": {
+      "BroadcastEnableTop1": {
+        "ALL": "FFFF"
+      }
+    },
+    "index17": {
+      "BroadcastEnableTop2": {
+        "ALL": "FFFF"
+      }
+    },
+    "index18": {
+      "BroadcastEnableTop3": {
+        "ALL": "FFFF"
+      }
+    },
+    "index19": {
+      "BroadcastEnableTop4": {
+        "ALL": "FFFF"
+      }
+    },
+    "index20": {
+      "BroadcastEnableTop5": {
+        "ALL": "FFFF"
+      }
+    },
+    "index21": {
+      "BroadcastEnableTop6": {
+        "ALL": "FFFF"
+      }
+    },
+    "index22": {
+      "BroadcastEnableTop7": {
+        "ALL": "FFFF"
+      }
+    },
+    "index23": {
+      "BroadcastEnableTop8": {
+        "ALL": "FFFF"
+      }
+    },
+    "index24": {
+      "BroadcastEnableTop9": {
+        "ALL": "FFFF"
+      }
+    },
+    "index25": {
+      "BroadcastEnableTop10": {
+        "ALL": "FFFF"
+      }
+    },
+    "index26": {
+      "BroadcastEnableTop11": {
+        "ALL": "FFFF"
+      }
+    },
+    "index27": {
+      "BroadcastEnableTop12": {
+        "ALL": "FFFF"
+      }
+    },
+    "index28": {
+      "BroadcastEnableTop13": {
+        "ALL": "FFFF"
+      }
+    },
+    "index29": {
+      "PixelBroadcastWriteRegister": {
+        "pixel1_dac_bits": 0,
+        "pixel1_power_enable": 1,
+        "pixel1_tp_enable": 1,
+        "pixel1_mask_bit": 0,
+        "pixel2_dac_bits": 0,
+        "pixel2_power_enable": 1,
+        "pixel2_tp_enable": 1,
+        "pixel2_mask_bit": 0,
+        "pixel3_dac_bits": 0,
+        "pixel3_power_enable": 1,
+        "pixel3_tp_enable": 1,
+        "pixel3_mask_bit": 0,
+        "pixel4_dac_bits": 0,
+        "pixel4_power_enable": 1,
+        "pixel4_tp_enable": 1,
+        "pixel4_mask_bit": 0,
+        "pixel5_dac_bits": 0,
+        "pixel5_power_enable": 1,
+        "pixel5_tp_enable": 1,
+        "pixel5_mask_bit": 0,
+        "pixel6_dac_bits": 0,
+        "pixel6_power_enable": 1,
+        "pixel6_tp_enable": 1,
+        "pixel6_mask_bit": 0,
+        "pixel7_dac_bits": 0,
+        "pixel7_power_enable": 1,
+        "pixel7_tp_enable": 1,
+        "pixel7_mask_bit": 0,
+        "pixel8_dac_bits": 0,
+        "pixel8_power_enable": 1,
+        "pixel8_tp_enable": 1,
+        "pixel8_mask_bit": 0,
+        "pixel9_dac_bits": 0,
+        "pixel9_power_enable": 1,
+        "pixel9_tp_enable": 1,
+        "pixel9_mask_bit": 0,
+        "pixel10_dac_bits": 0,
+        "pixel10_power_enable": 1,
+        "pixel10_tp_enable": 1,
+        "pixel10_mask_bit": 0,
+        "pixel11_dac_bits": 0,
+        "pixel11_power_enable": 1,
+        "pixel11_tp_enable": 1,
+        "pixel11_mask_bit": 0,
+        "pixel12_dac_bits": 0,
+        "pixel12_power_enable": 1,
+        "pixel12_tp_enable": 1,
+        "pixel12_mask_bit": 0,
+        "pixel13_dac_bits": 0,
+        "pixel13_power_enable": 1,
+        "pixel13_tp_enable": 1,
+        "pixel13_mask_bit": 0,
+        "pixel14_dac_bits": 0,
+        "pixel14_power_enable": 1,
+        "pixel14_tp_enable": 1,
+        "pixel14_mask_bit": 0,
+        "pixel15_dac_bits": 0,
+        "pixel15_power_enable": 1,
+        "pixel15_tp_enable": 1,
+        "pixel15_mask_bit": 0,
+        "pixel16_dac_bits": 0,
+        "pixel16_power_enable": 1,
+        "pixel16_tp_enable": 1,
+        "pixel16_mask_bit": 0,
+        "pixel17_dac_bits": 0,
+        "pixel17_power_enable": 1,
+        "pixel17_tp_enable": 1,
+        "pixel17_mask_bit": 0,
+        "pixel18_dac_bits": 0,
+        "pixel18_power_enable": 1,
+        "pixel18_tp_enable": 1,
+        "pixel18_mask_bit": 0,
+        "pixel19_dac_bits": 0,
+        "pixel19_power_enable": 1,
+        "pixel19_tp_enable": 1,
+        "pixel19_mask_bit": 0,
+        "pixel20_dac_bits": 0,
+        "pixel20_power_enable": 1,
+        "pixel20_tp_enable": 1,
+        "pixel20_mask_bit": 0,
+        "pixel21_dac_bits": 0,
+        "pixel21_power_enable": 1,
+        "pixel21_tp_enable": 1,
+        "pixel21_mask_bit": 0,
+        "pixel22_dac_bits": 0,
+        "pixel22_power_enable": 1,
+        "pixel22_tp_enable": 1,
+        "pixel22_mask_bit": 0,
+        "pixel23_dac_bits": 0,
+        "pixel23_power_enable": 1,
+        "pixel23_tp_enable": 1,
+        "pixel23_mask_bit": 0,
+        "pixel24_dac_bits": 0,
+        "pixel24_power_enable": 1,
+        "pixel24_tp_enable": 1,
+        "pixel24_mask_bit": 0,
+        "pixel25_dac_bits": 0,
+        "pixel25_power_enable": 1,
+        "pixel25_tp_enable": 1,
+        "pixel25_mask_bit": 0,
+        "pixel26_dac_bits": 0,
+        "pixel26_power_enable": 1,
+        "pixel26_tp_enable": 1,
+        "pixel26_mask_bit": 0,
+        "pixel27_dac_bits": 0,
+        "pixel27_power_enable": 1,
+        "pixel27_tp_enable": 1,
+        "pixel27_mask_bit": 0,
+        "pixel28_dac_bits": 0,
+        "pixel28_power_enable": 1,
+        "pixel28_tp_enable": 1,
+        "pixel28_mask_bit": 0,
+        "pixel29_dac_bits": 0,
+        "pixel29_power_enable": 1,
+        "pixel29_tp_enable": 1,
+        "pixel29_mask_bit": 0,
+        "pixel30_dac_bits": 0,
+        "pixel30_power_enable": 1,
+        "pixel30_tp_enable": 1,
+        "pixel30_mask_bit": 0,
+        "pixel31_dac_bits": 0,
+        "pixel31_power_enable": 1,
+        "pixel31_tp_enable": 1,
+        "pixel31_mask_bit": 0,
+        "pixel32_dac_bits": 0,
+        "pixel32_power_enable": 1,
+        "pixel32_tp_enable": 1,
+        "pixel32_mask_bit": 0
+      }
+    }
+  }
+}

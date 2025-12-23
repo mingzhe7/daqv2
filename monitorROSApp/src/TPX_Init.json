@@ -1,0 +1,395 @@
+{      "cata": "TPX-1111",
+        "Init": {
+          
+          "index1": {
+            "Pull_and_termination_config_bottom": {
+              "ALL": "0x0EAA"
+            }
+          },
+          "index2": {
+            "Pull_and_termination_config_top": {
+              "ALL": "0x1955"
+            }
+          },
+         
+          "index3": {
+            "Clock_generator_config_center": {
+              "ALL": "0x0002"
+            }
+          },
+          "index4": {
+            "DLL_lock_threshold": {
+              "ALL": "0x0240"
+            }
+          },
+          "index5": {
+            "Clock_generator_config_bottom": {
+              "ALL": "0x05D2"
+            }
+          },
+          "index6": {
+            "Clock_generator_config_top": {
+              "ALL": "0x05D2"
+            }
+          },
+          "index7": {
+            "PLL_Center_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 0,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index8": {
+            "PLL_Top_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 0,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index9": {
+            "PLL_Bot_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 0,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 0
+            }
+          },
+          "index10": {
+            "PLL_Center_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index11": {
+            "PLL_Top_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index12": {
+            "PLL_Bot_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 0
+            }
+          },
+          "index13": {
+            "PLL_Center_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 1,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index14": {
+            "PLL_Top_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 1,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index15": {
+            "PLL_Bot_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 1,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 0
+            }
+          },
+          "index16": {
+
+            "delay": 10
+          },
+          "index17": {
+            "PLL_Center_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index18": {
+            "PLL_Top_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 1
+            }
+          },
+          "index19": {
+            "PLL_Bot_Conf": {
+              "res": 7,
+              "icp": 1,
+              "adj_cp": 0,
+              "div_2_ON": 0,
+              "en_pll": 1,
+              "cap_small": 7,
+              "cap_large": 15,
+              "rst_vcntr_vdd": 0,
+              "adj_vco": 0,
+              "select_local_clk_ref_pll": 0
+            }
+          },
+          "index20": {
+            "Matrix_reset_config": {
+              "ALL": "0228"
+            }
+          },
+          "index21": {
+            "MatrixCtrl": {
+              "ALL": "0006"
+            }
+          },
+          "index22": {
+            "Pixel_matrix_configuration": {
+              "low_gain_mode_bit": 0,
+              "log_gain_enable": 0,
+              "polarity": 1,
+              "reset_config": 0,
+              "periodic_shutter": 0,
+              "shutter_mode": 0,
+              "shutter_select": 0,
+              "enable_tdc": 0,
+              "op_mode": 0
+            }
+          },
+          "index23": {
+            "Pixel_matrix_configuration": {
+              "low_gain_mode_bit": 0,
+              "log_gain_enable": 0,
+              "polarity": 1,
+              "reset_config": 1,
+              "periodic_shutter": 0,
+              "shutter_mode": 0,
+              "shutter_select": 0,
+              "enable_tdc": 0,
+              "op_mode": 0
+            }
+          },
+          "index24": {
+            "DLL_bypass": {
+              "ALL": "0x0200"
+            }
+          },
+          "index25": {
+            "DLL_bypass": {
+              "ALL": "0x0000"
+            }
+          },
+          "index26": {
+            "DLL_Clock_Enable_Bottom0": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index27": {
+            "DLL_Clock_Enable_Bottom1": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index28": {
+            "DLL_Clock_Enable_Bottom2": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index29": {
+            "DLL_Clock_Enable_Bottom3": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index30": {
+            "DLL_Clock_Enable_Bottom4": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index31": {
+            "DLL_Clock_Enable_Bottom5": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index32": {
+            "DLL_Clock_Enable_Bottom6": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index33": {
+            "DLL_Clock_Enable_Bottom7": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index34": {
+            "DLL_Clock_Enable_Bottom8": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index35": {
+            "DLL_Clock_Enable_Bottom9": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index36": {
+            "DLL_Clock_Enable_Bottom10": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index37": {
+            "DLL_Clock_Enable_Bottom11": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index38": {
+            "DLL_Clock_Enable_Bottom12": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index39": {
+            "DLL_Clock_Enable_Bottom13": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index40": {
+            "DLL_Clock_Enable_Top0": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index41": {
+            "DLL_Clock_Enable_Top1": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index42": {
+            "DLL_Clock_Enable_Top2": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index43": {
+            "DLL_Clock_Enable_Top3": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index44": {
+            "DLL_Clock_Enable_Top4": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index45": {
+            "DLL_Clock_Enable_Top5": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index46": {
+            "DLL_Clock_Enable_Top6": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index47": {
+            "DLL_Clock_Enable_Top7": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index48": {
+            "DLL_Clock_Enable_Top8": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index49": {
+            "DLL_Clock_Enable_Top9": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index50": {
+            "DLL_Clock_Enable_Top10": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index51": {
+            "DLL_Clock_Enable_Top11": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index52": {
+            "DLL_Clock_Enable_Top12": {
+              "ALL": "0xFFFF"
+            }
+          },
+          "index53": {
+            "DLL_Clock_Enable_Top13": {
+              "ALL": "0xFFFF"
+            }
+          }
+          
+        }
+      }

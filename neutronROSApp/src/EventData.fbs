@@ -1,0 +1,12 @@
+namespace Data.Detector;
+
+table EventData {
+  pulse_id:uint64;
+  tof:[uint32];
+  pos:[uint32];
+  size:uint32;
+  device_id:uint32;
+  device_name:string;
+}
+
+root_type EventData;

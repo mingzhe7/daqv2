@@ -1,0 +1,11 @@
+namespace Data.Detector;
+
+table RawData {
+  pack_id:uint64;
+  raw_value:[ubyte];
+  size:uint32;
+  device_id:uint32;
+  device_name:string;
+}
+
+root_type RawData;
