@@ -64,6 +64,16 @@ public:
     int readRegisterAuto(const std::string& deviceName, const std::string& registerName);
     int writeRegisterAuto(const std::string& deviceName, const std::string& registerName, const std::string& value);
 
+    // 暴露 socket 给 UDPClient 借用（同一物理 socket，UDP 模式下用于接收 TPX4 数据流）
+    UdpSocket* getSocket() const { return pUdpSocket_.get(); }
+
+    // 让 UDPClient 把非 TPX4 数据帧的 UDP 报文转回 rbcpConfig 的原有回调链路。
+    // 保持 rosMonitor::onUdpDataReceived 处理 RBCP 响应的逻辑不变。
+    void onPacketReceived(const std::vector<uint8_t>& data,
+                          const std::string& ip, int port) {
+        if (data_callback_) data_callback_(data, ip, port);
+    }
+
 private:
     // 将这些函数作为类的私有成员，以实现更好的封装
     CommandList buildAndPackageCommands(const std::string& deviceName, 
