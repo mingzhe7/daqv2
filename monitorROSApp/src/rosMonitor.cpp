@@ -722,17 +722,27 @@ int rosMonitor::init(void* ret, void* param[]) {
 
     //pDraw->initializePlot();
     std::cout<< "draw initialized." << std::endl;
-    pDma->InitDma();
-    pDma->configDma();
+    if (dataSource == "udp") {
+        std::cout << "[rosMonitor::init] UDP 模式：跳过 InitDma/configDma" << std::endl;
+    } else {
+        pDma->InitDma();
+        pDma->configDma();
+    }
     pRbcp->init("192.168.0.3");
     using namespace std::placeholders; // for _1, _2, _3
     pRbcp->registerDataCallback(std::bind(&rosMonitor::onUdpDataReceived, this, _1, _2, _3));
 
-    pRbcp->startListening(); // startListening 现在不返回任何东西
+    if (dataSource == "udp") {
+        std::cout << "[rosMonitor::init] UDP 模式：UDPClient 接管 recv，跳过 pRbcp->startListening" << std::endl;
+    } else {
+        pRbcp->startListening(); // startListening 现在不返回任何东西
+    }
 
     // 直接给一个默认状态
     // GUI stripped: skip GUI status update
-    pRbcp->startListening();
+    if (dataSource != "udp") {
+        pRbcp->startListening();
+    }
     pBuild->init();
 
     if(isRing) {
@@ -956,7 +966,11 @@ int rosMonitor::start(void* ret, void* param[]) {
     if(topicSelect=="raw" || topicSelect=="both") {
        // pRawKafka->start();
     }
-    pDma->start();
+    if (dataSource == "udp") {
+        pUdp->start();
+    } else {
+        pDma->start();
+    }
     //pTCP->start();
     pPacker->start();
     pRbcp->start();
@@ -975,7 +989,11 @@ int rosMonitor::start(void* ret, void* param[]) {
 
 int rosMonitor::stop(void* ret, void* param[]) {
     cout << "monitor stop" << endl;
-    pDma->stop();
+    if (dataSource == "udp") {
+        pUdp->stop();
+    } else {
+        pDma->stop();
+    }
     if (pDispatcher) {
         pDispatcher->stop();
     }
