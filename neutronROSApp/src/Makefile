@@ -110,6 +110,7 @@ neutronROSSupport_SRCS += semaphore.cpp
 
 USR_CXXFLAGS += -std=c++17 -g -O0 -fPIC -pthread
 USR_LDFLAGS += -L$/lib64
+USR_LDFLAGS += -L/usr/local/cuda/lib64
 # 关闭优化并添加调试符号
 include $(TOP)/configure/RULES
 
