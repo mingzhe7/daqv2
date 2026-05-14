@@ -36,6 +36,7 @@
 #include <thread>
 #include <chrono>
 #include <sstream>
+#include <fstream>
 
 // EPICS 核心库
 #include <iocsh.h>
@@ -44,13 +45,17 @@
 #include <pv/standardPVField.h>
 #include <pv/ntndarray.h>
 
+// rapidjson（用于解析 config.json 中的 Histogram 维度配置）
+#include <rapidjson/document.h>
+
 // 包含项目核心类的头文件
 #include "rosMonitor.h"
 #include "ImagePublisher.h"
 #include "HeatmapController.h"
 #include "HeatmapConfigHandler.h"
+#include "heatmapProcessor.h"
 #include "AvailableFieldsPublisher.h"
-#include "ConfigParser.h"  // 新架构：统一的配置和控制接口
+#include "ConfigParser.h"
 
 // 声明获取已存在的 rosDevice 实例的函数
 extern "C" rosDevice* getRosDeviceInstance();
@@ -175,14 +180,117 @@ void registerDaqApplication(const char* prefix)
         std::cout << "      ✓ PV '" << image_pv_name << "' registered to PVDatabase." << std::endl;
 
         // ================================================================
-        // 步骤 3: 创建热力图控制器（业务逻辑层）
+        // 步骤 3: 从 config.json 读取直方图维度，创建热力图控制器
         // ================================================================
         std::cout << "[3/5] Creating Heatmap Controller..." << std::endl;
-        g_pHeatmapController = std::make_shared<HeatmapController>(g_pImageRecord);
+
+        // 从 rosMonitor 的 config.json 读取 Histogram 维度和芯片布局配置
+        HistogramDimensions hist_dims;
+        {
+            std::string config_path = pRosMonitor->getConfigPath();
+            std::ifstream ifs(config_path.c_str());
+            if (ifs.is_open()) {
+                std::string json_content((std::istreambuf_iterator<char>(ifs)),
+                                         std::istreambuf_iterator<char>());
+                ifs.close();
+                rapidjson::Document doc;
+                doc.Parse(json_content.c_str());
+                if (!doc.HasParseError() && doc.IsObject() && doc.HasMember("Histogram")) {
+                    const auto& h = doc["Histogram"];
+                    if (h.IsObject()) {
+                        if (h.HasMember("bins_1d")   && h["bins_1d"].IsInt())   hist_dims.bins_1d   = h["bins_1d"].GetInt();
+                        if (h.HasMember("chip_rows")  && h["chip_rows"].IsInt())  hist_dims.chip_rows  = h["chip_rows"].GetInt();
+                        if (h.HasMember("chip_cols")  && h["chip_cols"].IsInt())  hist_dims.chip_cols  = h["chip_cols"].GetInt();
+                        if (h.HasMember("rows_3d")   && h["rows_3d"].IsInt())   hist_dims.rows_3d   = h["rows_3d"].GetInt();
+                        if (h.HasMember("cols_3d")    && h["cols_3d"].IsInt())    hist_dims.cols_3d    = h["cols_3d"].GetInt();
+                        if (h.HasMember("depth_3d")  && h["depth_3d"].IsInt())  hist_dims.depth_3d  = h["depth_3d"].GetInt();
+
+                        // 解析芯片布局: "layout": [[0,1],[2,3]]
+                        if (h.HasMember("layout") && h["layout"].IsArray()) {
+                            const auto& layout = h["layout"];
+                            int grid_rows = layout.Size();
+                            int grid_cols = 0;
+                            int max_chip_id = -1;
+
+                            for (int r = 0; r < grid_rows; ++r) {
+                                if (!layout[r].IsArray()) continue;
+                                int row_len = layout[r].Size();
+                                if (row_len > grid_cols) grid_cols = row_len;
+                                for (int c = 0; c < row_len; ++c) {
+                                    if (!layout[r][c].IsInt()) continue;
+                                    int chip_id = layout[r][c].GetInt();
+                                    if (chip_id >= 0 && chip_id < MAX_CHIPS) {
+                                        hist_dims.chip_offset_row[chip_id] = r * hist_dims.chip_rows;
+                                        hist_dims.chip_offset_col[chip_id] = c * hist_dims.chip_cols;
+                                        if (chip_id > max_chip_id) max_chip_id = chip_id;
+                                    }
+                                }
+                            }
+
+                            hist_dims.num_chips = max_chip_id + 1;
+                            hist_dims.rows_2d = grid_rows * hist_dims.chip_rows;
+                            hist_dims.cols_2d = grid_cols * hist_dims.chip_cols;
+
+                            std::cout << "      ✓ 芯片布局: " << grid_rows << "x" << grid_cols
+                                      << " (" << hist_dims.num_chips << " 芯片)"
+                                      << ", 全局尺寸: " << hist_dims.rows_2d << "x" << hist_dims.cols_2d << std::endl;
+                            for (int i = 0; i < hist_dims.num_chips; ++i) {
+                                std::cout << "        Chip " << i << ": offset=("
+                                          << hist_dims.chip_offset_row[i] << ", "
+                                          << hist_dims.chip_offset_col[i] << ")" << std::endl;
+                            }
+                        } else {
+                            // 无 layout 段：单芯片模式
+                            hist_dims.rows_2d = hist_dims.chip_rows;
+                            hist_dims.cols_2d = hist_dims.chip_cols;
+                            hist_dims.num_chips = 1;
+                        }
+
+                        std::cout << "      ✓ 直方图维度: "
+                                  << "1D=" << hist_dims.bins_1d
+                                  << ", 2D=" << hist_dims.rows_2d << "x" << hist_dims.cols_2d
+                                  << ", 3D=" << hist_dims.rows_3d << "x" << hist_dims.cols_3d << "x" << hist_dims.depth_3d
+                                  << std::endl;
+                    }
+                } else {
+                    std::cout << "      → config.json 无 Histogram 段，使用默认维度" << std::endl;
+                }
+            } else {
+                std::cout << "      → 无法打开 config.json (" << config_path << ")，使用默认维度" << std::endl;
+            }
+        }
+
+        g_pHeatmapController = std::make_shared<HeatmapController>(g_pImageRecord, hist_dims);
         if (!g_pHeatmapController) {
             throw std::runtime_error("Failed to create HeatmapController");
         }
         std::cout << "      ✓ HeatmapController created." << std::endl;
+
+        // 从 config.json 读取 Aggregator 开关：hashtable（默认）/ direct
+        {
+            std::string config_path = pRosMonitor->getConfigPath();
+            std::ifstream ifs(config_path.c_str());
+            if (ifs.is_open()) {
+                std::string json_content((std::istreambuf_iterator<char>(ifs)),
+                                         std::istreambuf_iterator<char>());
+                ifs.close();
+                rapidjson::Document doc;
+                doc.Parse(json_content.c_str());
+                if (!doc.HasParseError() && doc.IsObject() && doc.HasMember("Aggregator")
+                    && doc["Aggregator"].IsString()) {
+                    std::string agg = doc["Aggregator"].GetString();
+                    auto hp = heatmapProcessor::getInstance();
+                    if (hp) {
+                        if (agg == "direct") {
+                            hp->setAggregatorType(AggregatorType::DIRECT);
+                        } else {
+                            hp->setAggregatorType(AggregatorType::HASHTABLE);
+                        }
+                        std::cout << "      ✓ Aggregator 设置: " << agg << std::endl;
+                    }
+                }
+            }
+        }
 
         // ================================================================
         // 【关键修复】将创建的ImagePublisher和HeatmapController设置回rosMonitor
@@ -251,6 +359,14 @@ void registerDaqApplication(const char* prefix)
         }
 
         std::cout << "      ✓ PV '" << config_parser_pv_name << "' registered successfully." << std::endl;
+
+        if (pRosMonitor->getConfigManager()) {
+            g_pConfigParser->setConfigManager(pRosMonitor->getConfigManager());
+            g_pConfigParser->startMonitoring();
+            std::cout << "      ✓ ConfigParser connected to configManager for runtime variable PV sync." << std::endl;
+        } else {
+            std::cerr << "      ✗ WARNING: rosMonitor configManager is null, runtime variable PV sync disabled." << std::endl;
+        }
 
         // ================================================================
         // 步骤 5: 创建可用字段发布通道

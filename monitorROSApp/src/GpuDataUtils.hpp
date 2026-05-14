@@ -22,6 +22,7 @@ public:
             case FIELD_PID:         return static_cast<float>(pd.PID & 0xFFFFFFFF);
             case FIELD_SID:         return static_cast<float>(pd.SID);
             case FIELD_FEB_ID:      return static_cast<float>(pd.FEB_ID);
+            case FIELD_TPX4_ID:     return static_cast<float>(pd.TPX4_ID);
             case FIELD_Top:         return pd.Top ? 1.0f : 0.0f;
             case FIELD_EoC:         return static_cast<float>(pd.EoC);
             case FIELD_SPGroup:     return static_cast<float>(pd.SPGroup);

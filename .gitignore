@@ -41,3 +41,8 @@ bin/
 dbd/
 lib/
 db/
+
+# IDE caches
+.idea/
+.vscode/
+**/__pycache__/

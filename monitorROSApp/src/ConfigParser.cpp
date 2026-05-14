@@ -1,10 +1,12 @@
 #include "ConfigParser.h"
+#include "PVRecordWithCallback.h"
 #include "rosMonitor.h"
 #include <iostream>
 #include <sstream>
 #include <fstream>
 #include <algorithm> // for std::find
 #include <ctime>     // for time()
+#include <iomanip>
 
 // 引入 rapidjson 的相关头文件
 #include "rapidjson/document.h"
@@ -17,6 +19,111 @@ namespace epics { namespace pvData {
     using std::tr1::static_pointer_cast;
     using namespace epics::pvData;
 }}
+
+namespace {
+
+std::string scalarToConfigString(const epics::pvData::PVScalarPtr& field)
+{
+    if (!field) {
+        return "";
+    }
+
+    std::ostringstream os;
+    const epics::pvData::ScalarType type = field->getScalar()->getScalarType();
+    switch (type) {
+    case epics::pvData::pvDouble:
+    case epics::pvData::pvFloat:
+        os << std::setprecision(16) << field->getAs<double>();
+        return os.str();
+    case epics::pvData::pvInt:
+    case epics::pvData::pvShort:
+    case epics::pvData::pvByte:
+        return std::to_string(field->getAs<int>());
+    case epics::pvData::pvLong:
+        return std::to_string(field->getAs<epics::pvData::int64>());
+    case epics::pvData::pvString: {
+        epics::pvData::PVStringPtr pvs =
+            std::tr1::dynamic_pointer_cast<epics::pvData::PVString>(field);
+        return pvs ? pvs->get() : std::string("");
+    }
+    default:
+        return "";
+    }
+}
+
+std::string normalizeConfigScalarText(const std::string& raw)
+{
+    rapidjson::Document doc;
+    doc.Parse(raw.c_str());
+
+    if (doc.HasParseError()) {
+        return raw;
+    }
+
+    if (doc.IsString()) {
+        return doc.GetString();
+    }
+
+    if (doc.IsBool()) {
+        return doc.GetBool() ? "true" : "false";
+    }
+
+    if (doc.IsInt64()) {
+        return std::to_string(doc.GetInt64());
+    }
+
+    if (doc.IsUint64()) {
+        return std::to_string(doc.GetUint64());
+    }
+
+    if (doc.IsDouble()) {
+        std::ostringstream os;
+        os << std::setprecision(16) << doc.GetDouble();
+        return os.str();
+    }
+
+    return raw;
+}
+
+void addScalarToJsonObject(
+    rapidjson::Value& object,
+    rapidjson::Document::AllocatorType& allocator,
+    const std::string& name,
+    const epics::pvData::PVScalarPtr& field)
+{
+    if (!field) {
+        return;
+    }
+
+    rapidjson::Value key(name.c_str(), allocator);
+    const epics::pvData::ScalarType type = field->getScalar()->getScalarType();
+
+    switch (type) {
+    case epics::pvData::pvDouble:
+    case epics::pvData::pvFloat:
+        object.AddMember(key, field->getAs<double>(), allocator);
+        return;
+    case epics::pvData::pvInt:
+    case epics::pvData::pvShort:
+    case epics::pvData::pvByte:
+        object.AddMember(key, field->getAs<int>(), allocator);
+        return;
+    case epics::pvData::pvLong:
+        object.AddMember(key, static_cast<int64_t>(field->getAs<epics::pvData::int64>()), allocator);
+        return;
+    case epics::pvData::pvString: {
+        epics::pvData::PVStringPtr pvs =
+            std::tr1::dynamic_pointer_cast<epics::pvData::PVString>(field);
+        const std::string value = pvs ? pvs->get() : std::string("");
+        object.AddMember(key, rapidjson::Value(value.c_str(), allocator).Move(), allocator);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+} // namespace
 
 // --- 工厂方法和构造函数 ---
 
@@ -354,9 +461,23 @@ bool ConfigParser::loadPvConfigFromJson(const std::string& configFilePath) {
             continue;
         }
         
-        // 创建并注册PV记录
-        epics::pvDatabase::PVRecordPtr new_pv = epics::pvDatabase::PVRecord::create(pv_name, pvStructure);
-        
+        // 创建并注册PV记录。使用带回调的记录类型，使 direct pvput 能回写 configManager。
+        auto callback_record = epics::pvDatabase::PVRecordWithCallback::create(
+            pv_name,
+            pvStructure,
+            [this, pv_name](epics::pvDatabase::PVRecordWithCallback& record) {
+                syncPvToConfigManager(pv_name, record);
+            }
+        );
+
+        if (!callback_record) {
+            std::cerr << "[ConfigParser] Failed to create callback PV record: " << pv_name << std::endl;
+            continue;
+        }
+
+        epics::pvDatabase::PVRecordPtr new_pv =
+            std::tr1::static_pointer_cast<epics::pvDatabase::PVRecord>(callback_record);
+
         if (master->addRecord(new_pv)) {
             m_dynamic_pvs[pv_name] = new_pv;
             created_count++;
@@ -511,18 +632,13 @@ void ConfigParser::updatePvFromConfigManager(const std::string& pv_name) {
                         pv_record->getPVStructure()->getSubField<epics::pvData::PVScalar>(field_mapping.field_name);
                     
                     if (field) {
-                        std::string value_str = value_opt.value();
+                        std::string value_str = normalizeConfigScalarText(value_opt.value());
                         epics::pvData::ScalarType type = field->getScalar()->getScalarType();
                         
                         // 如果启用了位提取，先提取位
                         if (field_mapping.use_bit_extraction) {
                             // 将字符串转换为整数（支持十六进制）
-                            uint32_t raw_value = 0;
-                            if (value_str.find("0x") == 0 || value_str.find("0X") == 0) {
-                                raw_value = static_cast<uint32_t>(std::stoul(value_str, nullptr, 16));
-                            } else {
-                                raw_value = static_cast<uint32_t>(std::stoul(value_str));
-                            }
+                            uint32_t raw_value = static_cast<uint32_t>(std::stoull(value_str, nullptr, 0));
                             
                             uint32_t extracted_value = 0;
                             
@@ -572,7 +688,7 @@ void ConfigParser::updatePvFromConfigManager(const std::string& pv_name) {
                     pv_record->getPVStructure()->getSubField<epics::pvData::PVScalar>("value");
                 
                 if (pvValue) {
-                    std::string value_str = value_opt.value();
+                    std::string value_str = normalizeConfigScalarText(value_opt.value());
                     epics::pvData::ScalarType type = pvValue->getScalar()->getScalarType();
                     
                     if (type == epics::pvData::pvDouble || type == epics::pvData::pvFloat) {
@@ -598,6 +714,43 @@ void ConfigParser::updatePvFromConfigManager(const std::string& pv_name) {
     }
     
     pv_record->unlock();
+}
+
+void ConfigParser::syncPvToConfigManager(const std::string& pv_name, epics::pvDatabase::PVRecord& pv_record) {
+    if (!m_config_manager) {
+        return;
+    }
+
+    PVMapping mapping;
+    {
+        std::lock_guard<std::mutex> mapping_lock(m_mapping_mutex);
+        auto mapping_it = m_pv_mappings.find(pv_name);
+        if (mapping_it == m_pv_mappings.end()) {
+            return;
+        }
+        mapping = mapping_it->second;
+    }
+
+    try {
+        if (mapping.is_structure) {
+            for (const FieldMapping& field_mapping : mapping.fields) {
+                epics::pvData::PVScalarPtr field =
+                    pv_record.getPVStructure()->getSubField<epics::pvData::PVScalar>(field_mapping.field_name);
+                if (field) {
+                    m_config_manager->setConfigValue(field_mapping.config_path, scalarToConfigString(field));
+                }
+            }
+        } else {
+            epics::pvData::PVScalarPtr pvValue =
+                pv_record.getPVStructure()->getSubField<epics::pvData::PVScalar>("value");
+            if (pvValue) {
+                m_config_manager->setConfigValue(mapping.config_path, scalarToConfigString(pvValue));
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[ConfigParser] Error syncing PV " << pv_name
+                  << " to configManager: " << e.what() << std::endl;
+    }
 }
 
 
@@ -798,6 +951,7 @@ std::string ConfigParser::handleWritePv(const rapidjson::Value& params)
         }
         
         pv_record->endGroupPut();
+        syncPvToConfigManager(name, *pv_record);
     } catch (const std::exception& e) {
         pv_record->unlock();
         return "{\"status\":\"error\", \"message\":\"Error writing to " + name + ": " + e.what() + ".\"}";
@@ -813,6 +967,11 @@ std::string ConfigParser::handleReadPv(const rapidjson::Value& params)
     }
     
     std::string name = params["name"].GetString();
+
+    if (m_config_manager) {
+        updatePvFromConfigManager(name);
+    }
+
     std::lock_guard<std::mutex> lock(m_pv_map_mutex);
 
     auto it = m_dynamic_pvs.find(name);
@@ -835,19 +994,7 @@ std::string ConfigParser::handleReadPv(const rapidjson::Value& params)
             // 标量类型
             response_doc.AddMember("status", "success", allocator);
             response_doc.AddMember("name", rapidjson::Value(name.c_str(), allocator).Move(), allocator);
-            
-            // 根据类型读取值
-            epics::pvData::ScalarType type = pvValue->getScalar()->getScalarType();
-            if (type == epics::pvData::pvDouble || type == epics::pvData::pvFloat) {
-                response_doc.AddMember("value", pvValue->getAs<double>(), allocator);
-            } else if (type == epics::pvData::pvInt || type == epics::pvData::pvLong || 
-                       type == epics::pvData::pvShort || type == epics::pvData::pvByte) {
-                response_doc.AddMember("value", pvValue->getAs<int>(), allocator);
-            } else if (type == epics::pvData::pvString) {
-                epics::pvData::PVStringPtr pvs = std::tr1::dynamic_pointer_cast<epics::pvData::PVString>(pvValue);
-                std::string s = pvs ? pvs->get() : std::string("");
-                response_doc.AddMember("value", rapidjson::Value(s.c_str(), allocator).Move(), allocator);
-            }
+            addScalarToJsonObject(response_doc, allocator, "value", pvValue);
         } else {
             // 结构体类型 - 读取所有字段
             response_doc.AddMember("status", "success", allocator);
@@ -861,19 +1008,7 @@ std::string ConfigParser::handleReadPv(const rapidjson::Value& params)
             for (size_t i = 0; i < field_array.size(); i++) {
                 epics::pvData::PVScalarPtr field = std::tr1::dynamic_pointer_cast<epics::pvData::PVScalar>(field_array[i]);
                 if (field) {
-                    epics::pvData::ScalarType type = field->getScalar()->getScalarType();
-                    rapidjson::Value field_name_val(field_names[i].c_str(), allocator);
-                    
-                    if (type == epics::pvData::pvDouble || type == epics::pvData::pvFloat) {
-                        fields_obj.AddMember(field_name_val, field->getAs<double>(), allocator);
-                    } else if (type == epics::pvData::pvInt || type == epics::pvData::pvLong || 
-                               type == epics::pvData::pvShort || type == epics::pvData::pvByte) {
-                        fields_obj.AddMember(field_name_val, field->getAs<int>(), allocator);
-                    } else if (type == epics::pvData::pvString) {
-                        epics::pvData::PVStringPtr pvs = std::tr1::dynamic_pointer_cast<epics::pvData::PVString>(field);
-                        std::string s = pvs ? pvs->get() : std::string("");
-                        fields_obj.AddMember(field_name_val, rapidjson::Value(s.c_str(), allocator).Move(), allocator);
-                    }
+                    addScalarToJsonObject(fields_obj, allocator, field_names[i], field);
                 }
             }
             response_doc.AddMember("fields", fields_obj, allocator);
@@ -967,9 +1102,15 @@ void ConfigParser::monitorLoop() {
 
         // 如果configManager已设置，从configManager更新所有有映射的PV
         if (m_config_manager) {
-            std::lock_guard<std::mutex> mapping_lock(m_mapping_mutex);
-            for (const auto& mapping_pair : m_pv_mappings) {
-                const std::string& pv_name = mapping_pair.first;
+            std::vector<std::string> pv_names;
+            {
+                std::lock_guard<std::mutex> mapping_lock(m_mapping_mutex);
+                for (const auto& mapping_pair : m_pv_mappings) {
+                    pv_names.push_back(mapping_pair.first);
+                }
+            }
+
+            for (const std::string& pv_name : pv_names) {
                 updatePvFromConfigManager(pv_name);
             }
         }
@@ -994,12 +1135,7 @@ void ConfigParser::monitorLoop() {
                         // 检查是标量还是结构体
                         epics::pvData::PVScalarPtr pvValue = pv_record->getPVStructure()->getSubField<epics::pvData::PVScalar>("value");
                         if (pvValue) {
-                            // 标量类型
-                            if(pvValue->getScalar()->getScalarType() == epics::pvData::pvDouble) {
-                               doc.AddMember(rapidjson::Value(pv_name.c_str(), allocator).Move(), pvValue->getAs<double>(), allocator);
-                            } else if(pvValue->getScalar()->getScalarType() == epics::pvData::pvInt) {
-                               doc.AddMember(rapidjson::Value(pv_name.c_str(), allocator).Move(), pvValue->getAs<int>(), allocator);
-                            }
+                            addScalarToJsonObject(doc, allocator, pv_name, pvValue);
                         } else {
                             // 结构体类型 - 添加所有字段
                             rapidjson::Value pv_obj(rapidjson::kObjectType);
@@ -1010,12 +1146,7 @@ void ConfigParser::monitorLoop() {
                             for (size_t i = 0; i < field_array.size(); i++) {
                                 epics::pvData::PVScalarPtr field = std::tr1::dynamic_pointer_cast<epics::pvData::PVScalar>(field_array[i]);
                                 if (field) {
-                                    rapidjson::Value field_name_val(field_names[i].c_str(), allocator);
-                                    if (field->getScalar()->getScalarType() == epics::pvData::pvDouble) {
-                                        pv_obj.AddMember(field_name_val, field->getAs<double>(), allocator);
-                                    } else if (field->getScalar()->getScalarType() == epics::pvData::pvInt) {
-                                        pv_obj.AddMember(field_name_val, field->getAs<int>(), allocator);
-                                    }
+                                    addScalarToJsonObject(pv_obj, allocator, field_names[i], field);
                                 }
                             }
                             doc.AddMember(rapidjson::Value(pv_name.c_str(), allocator).Move(), pv_obj, allocator);

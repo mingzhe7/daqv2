@@ -19,26 +19,27 @@ enum FieldID {
     FIELD_PID = 2,          // 包ID
     FIELD_SID = 3,          // 序列ID
     FIELD_FEB_ID = 4,       // 前端板ID
-    
+    FIELD_TPX4_ID = 5,      // TPX4芯片编号 (0~3)
+
     // --- 解析字段 ---
-    FIELD_Top = 5,          // 顶部标志
-    FIELD_EoC = 6,          // End of Cluster 标志
-    FIELD_SPGroup = 7,      // Super Pixel Group
-    FIELD_SPixel = 8,       // Super Pixel
-    FIELD_Pixel = 9,        // 像素编号
-    FIELD_ToA = 10,         // Time of Arrival (到达时间)
-    FIELD_ufToA_start = 11, // 细时间戳起始
-    FIELD_ufToA_stop = 12,  // 细时间戳结束
-    FIELD_fToA_rise = 13,   // 上升沿细时间戳
-    FIELD_fToA_fall = 14,   // 下降沿细时间戳
-    FIELD_ToT = 15,         // Time over Threshold (脉冲宽度)
-    FIELD_Pileup = 16,      // 堆积标志
-    FIELD_Col = 17,         // 列坐标
-    FIELD_Row = 18,         // 行坐标
-    
+    FIELD_Top = 6,          // 顶部标志
+    FIELD_EoC = 7,          // End of Cluster 标志
+    FIELD_SPGroup = 8,      // Super Pixel Group
+    FIELD_SPixel = 9,       // Super Pixel
+    FIELD_Pixel = 10,       // 像素编号
+    FIELD_ToA = 11,         // Time of Arrival (到达时间)
+    FIELD_ufToA_start = 12, // 细时间戳起始
+    FIELD_ufToA_stop = 13,  // 细时间戳结束
+    FIELD_fToA_rise = 14,   // 上升沿细时间戳
+    FIELD_fToA_fall = 15,   // 下降沿细时间戳
+    FIELD_ToT = 16,         // Time over Threshold (脉冲宽度)
+    FIELD_Pileup = 17,      // 堆积标志
+    FIELD_Col = 18,         // 列坐标
+    FIELD_Row = 19,         // 行坐标
+
     // --- Kafka数据 ---
-    FIELD_POS = 19,         // 探测器上的绝对位置
-    FIELD_TOF = 20,         // Time Of Flight (飞行时间)
+    FIELD_POS = 20,         // 探测器上的绝对位置
+    FIELD_TOF = 21,         // Time Of Flight (飞行时间)
     
     FIELD_COUNT             // 字段总数（用于数组大小）
 };
@@ -62,7 +63,8 @@ static const FieldInfo g_field_info[FIELD_COUNT] = {
     {"PID",          false, "Packet ID",                      "id"},
     {"SID",          false, "Sequence ID",                    "id"},
     {"FEB_ID",       false, "Front End Board ID",             "id"},
-    
+    {"TPX4_ID",      false, "TPX4 Chip ID",                   "id"},
+
     // 解析字段
     {"Top",          false, "Top flag",                       "bool"},
     {"EoC",          false, "End of Cluster",                 "code"},
@@ -107,7 +109,8 @@ static const FieldType g_field_types[FIELD_COUNT] = {
     TYPE_UINT64,  // PID
     TYPE_UINT16,  // SID
     TYPE_UINT8,   // FEB_ID
-    
+    TYPE_UINT8,   // TPX4_ID
+
     // 解析字段
     TYPE_BOOL,    // Top
     TYPE_UINT8,   // EoC

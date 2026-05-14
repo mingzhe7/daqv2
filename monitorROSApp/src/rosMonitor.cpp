@@ -113,7 +113,7 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
     size_t auxSize = 10 * 1024 *1024;      // 辅助数据大小（根据需求调整）
     size_t markSize = 256;
 
-    pR1D1=createCUDARing1D(barRingSize/4, barSize, auxSize, markSize);
+    pR1D1=createCUDARing1D(10, barSize, auxSize, markSize);  // cudaRing1D 10 个 bar
 
     //cout << "create rosMonitor." << endl;
     // cudaRingPD 存储 ParsedData（aarch64: sizeof(ParsedData)=64B），需要足够大的缓冲区
@@ -364,62 +364,15 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
                     return "{\"status\":\"error\", \"message\":\"configManager is not initialized.\"}";
                 }
                 
-                // 自动识别值类型并设置
                 try {
-                    // 尝试识别为整数（包括十六进制）
-                    if (paramValue.find("0x") == 0 || paramValue.find("0X") == 0) {
-                        // 十六进制整数
-                        int32_t intValue = static_cast<int32_t>(std::stol(paramValue, nullptr, 16));
-                        if (pConfig->setParamInt32(0, paramPath, intValue, 1) == 0) {
-                            return "{\"status\":\"success\", \"message\":\"Parameter '" + paramPath + "' set to " + std::to_string(intValue) + " (hex)\"}";
-                        }
-                    } else {
-                        // 尝试作为整数解析
-                        size_t pos;
-                        bool isInteger = true;
-                        bool isDouble = false;
-                        
-                        try {
-                            std::stol(paramValue, &pos);
-                            if (pos != paramValue.length()) {
-                                // 不是纯整数，可能是浮点数
-                                isInteger = false;
-                            }
-                        } catch (...) {
-                            isInteger = false;
-                        }
-                        
-                        if (isInteger) {
-                            int32_t intValue = std::stol(paramValue);
-                            if (pConfig->setParamInt32(0, paramPath, intValue, 1) == 0) {
-                                return "{\"status\":\"success\", \"message\":\"Parameter '" + paramPath + "' set to " + std::to_string(intValue) + "\"}";
-                            }
-                        } else {
-                            // 尝试作为浮点数
-                            try {
-                                double doubleValue = std::stod(paramValue, &pos);
-                                if (pos == paramValue.length()) {
-                                    if (pConfig->setParamDouble(0, paramPath, doubleValue, 1) == 0) {
-                                        return "{\"status\":\"success\", \"message\":\"Parameter '" + paramPath + "' set to " + std::to_string(doubleValue) + "\"}";
-                                    }
-                                } else {
-                                    isDouble = false;
-                                }
-                            } catch (...) {
-                                isDouble = false;
-                            }
-                            
-                            // 作为字符串处理
-                            if (!isDouble || pConfig->setParamString(0, paramPath, paramValue, 1) == 0) {
-                                return "{\"status\":\"success\", \"message\":\"Parameter '" + paramPath + "' set to '\" + paramValue + \"'\"}";
-                            }
-                        }
+                    pConfig->setConfigValue(paramPath, paramValue);
+                    auto updated_value = pConfig->getConfigValue(paramPath);
+                    if (updated_value) {
+                        return "{\"status\":\"success\", \"path\":\"" + paramPath + "\", \"value\":" + *updated_value + "}";
                     }
-                    
-                    return "{\"status\":\"error\", \"message\":\"Failed to set parameter '" + paramPath + "'. Parameter may not exist.\"}";
-                    
+                    return "{\"status\":\"success\", \"message\":\"Variable updated, but readback is unavailable.\", \"path\":\"" + paramPath + "\"}";
                 } catch (const std::exception& e) {
-                    return "{\"status\":\"error\", \"message\":\"Failed to parse or set parameter: " + std::string(e.what()) + "\"}";
+                    return "{\"status\":\"error\", \"message\":\"Failed to set variable: " + std::string(e.what()) + "\"}";
                 }
             }
             
@@ -473,40 +426,12 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
                     return "{\"status\":\"error\", \"message\":\"configManager is not initialized.\"}";
                 }
                 
-                // 尝试按不同类型读取
-                std::string resultJson;
-                
-                // 先尝试读取字符串
-                std::string strValue;
-                if (pConfig->getParamString(0, paramPath, strValue) == 0) {
-                    return "{\"status\":\"success\", \"param\":\"" + paramPath + "\", \"value\":\"" + strValue + "\", \"type\":\"string\"}";
+                auto value_opt = pConfig->getConfigValue(paramPath);
+                if (value_opt) {
+                    return "{\"status\":\"success\", \"path\":\"" + paramPath + "\", \"value\":" + *value_opt + "}";
                 }
-                
-                // 尝试读取int32
-                int32_t int32Value;
-                if (pConfig->getParamInt32(0, paramPath, int32Value) == 0) {
-                    return "{\"status\":\"success\", \"param\":\"" + paramPath + "\", \"value\":" + std::to_string(int32Value) + ", \"type\":\"int32\"}";
-                }
-                
-                // 尝试读取double
-                double doubleValue;
-                if (pConfig->getParamDouble(0, paramPath, doubleValue) == 0) {
-                    return "{\"status\":\"success\", \"param\":\"" + paramPath + "\", \"value\":" + std::to_string(doubleValue) + ", \"type\":\"double\"}";
-                }
-                
-                // 尝试读取int64
-                int64_t int64Value;
-                if (pConfig->getParamInt64(0, paramPath, int64Value) == 0) {
-                    return "{\"status\":\"success\", \"param\":\"" + paramPath + "\", \"value\":" + std::to_string(int64Value) + ", \"type\":\"int64\"}";
-                }
-                
-                // 尝试读取uint32
-                uint32_t uint32Value;
-                if (pConfig->getParamUInt32Digital(0, paramPath, uint32Value, 0xFFFFFFFF) == 0) {
-                    return "{\"status\":\"success\", \"param\":\"" + paramPath + "\", \"value\":" + std::to_string(uint32Value) + ", \"type\":\"uint32\"}";
-                }
-                
-                return "{\"status\":\"error\", \"message\":\"Parameter not found in configManager: " + paramPath + "\"}";
+
+                return "{\"status\":\"error\", \"message\":\"Parameter not found in configManager tree: " + paramPath + "\"}";
             }
             
             // 原有的读配置逻辑

@@ -145,11 +145,16 @@ std::optional<std::string> configManager::getConfigValue(const std::string& path
     }
 
     configNodePtr currentNode = rootNode;
-    for (size_t i = 1; i < path.size(); ++i) {
+    const size_t startIndex = (path[0] == deviceName) ? 1 : 0;
+    for (size_t i = startIndex; i < path.size(); ++i) {
         currentNode = currentNode->getChild(path[i]);
         if (!currentNode) {
             return std::nullopt;
         }
+    }
+
+    if (!currentNode->getValue()) {
+        return std::nullopt;
     }
 
     rapidjson::StringBuffer buffer;
@@ -172,18 +177,23 @@ void configManager::setConfigValue(const std::string& pathStr, const std::string
     }
 
     configNodePtr currentNode = rootNode;
-    for (size_t i = 1; i < path.size() - 1; ++i) {
-        currentNode = currentNode->getChild(path[i]);
-        if (!currentNode) {
-            currentNode = std::make_shared<configNode>(path[i], currentNode->getParentNode());
-            currentNode->setValue(rapidjson::Value(), rapidjson::Document().GetAllocator());
-            currentNode->getParentNode()->addChild(currentNode);
+    const size_t startIndex = (path[0] == deviceName) ? 1 : 0;
+    for (size_t i = startIndex; i < path.size(); ++i) {
+        configNodePtr child = currentNode->getChild(path[i]);
+        if (!child) {
+            child = std::make_shared<configNode>(path[i], currentNode);
+            currentNode->addChild(child);
         }
+        currentNode = child;
     }
 
     rapidjson::Document doc;
     doc.Parse(value.c_str());
-    currentNode->getChild(path.back())->setValue(doc, doc.GetAllocator());
+    if (doc.HasParseError()) {
+        doc.SetString(value.c_str(), doc.GetAllocator());
+    }
+
+    currentNode->setValue(doc, doc.GetAllocator());
 }
 
 void configManager::addConfigValue(const std::string& pathStr, const std::string& type, const std::string& value) {
@@ -303,6 +313,22 @@ std::vector<std::string> configManager::splitPath(const std::string& pathStr) co
 }
 
 std::string configManager::getDeviceNameFromPath(const std::vector<std::string>& path) const {
+    if (path.empty()) {
+        return "";
+    }
+
+    if (getDeviceRootNode(path[0])) {
+        return path[0];
+    }
+
+    if (getDeviceRootNode("Device1")) {
+        return "Device1";
+    }
+
+    if (pDeviceConfigMap_ && !pDeviceConfigMap_->empty()) {
+        return pDeviceConfigMap_->begin()->first;
+    }
+
     return path[0];
 }
 

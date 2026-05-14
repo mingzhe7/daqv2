@@ -1,0 +1,27 @@
+# TPX4 DAQ GUI 依赖包
+
+# 基础依赖
+PyQt5>=5.15.0
+numpy>=1.19.0
+matplotlib>=3.3.0
+
+# PyDM框架 (必需)
+pydm>=1.19.0
+
+# EPICS依赖 (可选，二选一或都装)
+# macOS 上通常无现成 pvaccess (pvaPy) 轮子，限定 Linux 安装；其他平台请手动安装或改用 p4p。
+pvaccess>=4.1.0 ; platform_system == "Linux"
+p4p>=4.1.6        # p4p（纯pip更易安装，macOS推荐）
+
+# 数据处理和可视化
+scipy>=1.7.0
+pandas>=1.3.0
+
+# 工具包
+# dataclasses 和 pathlib 在 Python 3.7+ 中已内置
+
+# 开发工具
+pytest>=6.0.0
+pytest-qt>=4.0.0
+black>=21.0.0
+flake8>=3.9.0

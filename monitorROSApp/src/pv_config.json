@@ -26,7 +26,7 @@
                 "icp": "int",
                 "adj_cp": "int",
                 "div_2_ON": "int",
-                "ena_pll": "int",
+                "en_pll": "int",
                 "cap_small": "int",
                 "cap_large": "int",
                 "rst_vcntr_vdd": "int",
@@ -52,7 +52,6 @@
         }
     ]
 }
-
 
 
 

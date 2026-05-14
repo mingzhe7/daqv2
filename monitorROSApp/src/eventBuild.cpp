@@ -301,12 +301,12 @@ int eventBuild::prepareGpuPreprocessing(void** pBar, cudaRing1D* sourceRing,
     for (int i = 0; i < outBatchCount; i++) {
         outBatchInfo[i].cumulativeDataBlocks = outTotalDataBlocks;
         outBatchInfo[i].batchStartOffset = cumulativeOffset;
-        
-        // 计算当前batch的数据块数量
+
+        // 计算当前batch的纯数据大小
         unsigned int batchSize = pAux[3 + i] - headSize - endSize;
         outTotalDataBlocks += (batchSize + BYTES_PER_DATA_ITEM - 1) / BYTES_PER_DATA_ITEM;
-        
-        // 计算下一个batch的偏移量（对齐到8字节）
+
+        // 计算下一个batch的总偏移量（对齐到8字节）
         unsigned int batchTotalSize = headSize + batchSize + endSize;
         unsigned int alignedBatchTotalSize = (batchTotalSize + 7) & ~7;
         cumulativeOffset += alignedBatchTotalSize;
@@ -318,7 +318,8 @@ int eventBuild::prepareGpuPreprocessing(void** pBar, cudaRing1D* sourceRing,
 // 新增：启动GPU核函数实现
 int eventBuild::launchGpuKernel(void** pBar, void** pWriteBar, const BatchInfo* batchInfo, int batchCount,
                                 unsigned int totalDataBlocks, ParsedData* outputBuffer,
-                                cudaEvent_t event, BatchInfo** out_d_batchInfo) {
+                                cudaEvent_t event, BatchInfo** out_d_batchInfo,
+                                int headSize) {
     if (!pBar || !(*pBar) || !pWriteBar || !batchInfo || batchCount <= 0 || totalDataBlocks == 0 || !outputBuffer) {
         return -1;
     }
@@ -344,7 +345,8 @@ int eventBuild::launchGpuKernel(void** pBar, void** pWriteBar, const BatchInfo* 
     // 启动GPU核函数（调用 Warp 优化版本的简化 CUDA 函数）
     BatchInfo* d_batchInfo = nullptr;
     bool success = launch_gpu_kernel_warp_opt_only(stream, static_cast<char*>(*pBar), batchInfo,
-                                         batchCount, totalDataBlocks, outputBuffer, &d_batchInfo);
+                                         batchCount, totalDataBlocks, outputBuffer, &d_batchInfo,
+                                         headSize);
 
     if (!success) {
         // 失败时解绑

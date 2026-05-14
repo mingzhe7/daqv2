@@ -67,7 +67,8 @@ bool launch_gpu_kernel_warp_opt_only(
     int batchCount,
     unsigned int totalDataBlocks,
     ParsedData* pParsedData,
-    BatchInfo** out_d_batchInfo = nullptr
+    BatchInfo** out_d_batchInfo = nullptr,
+    int headSize = 0
 );
 
 /**

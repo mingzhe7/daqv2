@@ -39,8 +39,11 @@ private:
   bool simulationEnabled;
 
   uint32_t generateSimulationPacket(int ringIndex, uint8_t *buffer, uint32_t maxBytes);
+  // 每个 ring 独立维护 PID/SID 状态，避免全局锁竞争导致 PID 不同步
+  std::vector<uint64_t> simPidPerRing;    // 每个 ring 的当前 PID
+  std::vector<uint16_t> simSidPerRing;    // 每个 ring 的当前 SID
+  // 保留旧字段兼容 setSimulationEnabled 中的重置逻辑
   uint64_t simPidCounter;
-  std::vector<uint16_t> simSidPerRing;
   uint32_t simRingsCompletedForPid;
   std::mutex simMutex;
   std::atomic<uint64_t> simPacketIntervalUs;

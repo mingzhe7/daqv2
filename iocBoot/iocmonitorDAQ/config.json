@@ -8,10 +8,20 @@
     "MetaTopic":"BL20-Monitor01-MetaData",
     "TopicSet":"event",
     "MetaOn":true,
-    "Simulation":false,
+    "Simulation":true,
+    "Aggregator":"direct",
     "POSRotation":0,
     "POSPreFix":-201010001,
     "RawDataPath": ".",
     "RbcpJson":"rbcp.json",
-    "TH0":100
+    "TH0":100,
+    "Histogram":{
+        "bins_1d": 4096,
+        "chip_rows": 512,
+        "chip_cols": 450,
+        "layout": [[0, 1], [2, 3]],
+        "rows_3d": 128,
+        "cols_3d": 128,
+        "depth_3d": 64
+    }
 }

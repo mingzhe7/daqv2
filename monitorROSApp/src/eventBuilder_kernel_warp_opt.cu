@@ -8,11 +8,27 @@
 // 4. 否则保持原有的全局内存访问方式
 
 #include "eventBuilder_kernel_warp_opt.h"
+#include "heatmapProcessor.h"  // HistogramDimensions, MAX_CHIPS
 #include <cuda_runtime.h>
 #include <iostream>
 #include <algorithm>
 #include "cudaRingPD.h"
 #include <cstdio>
+
+// 芯片布局常量（eventBuilder 编译单元独立的 __constant__，
+// 通过 syncChipLayoutToEventBuilder() 从 CPU 端写入）
+__constant__ int EB_CHIP_OFFSET_ROW[MAX_CHIPS] = {0};
+__constant__ int EB_CHIP_OFFSET_COL[MAX_CHIPS] = {0};
+__constant__ int EB_NUM_CHIPS = 1;
+__constant__ int EB_GLOBAL_COLS = 450;  // 全局图像列数，用于 POS 计算
+
+void syncChipLayoutToEventBuilder(const HistogramDimensions& dims) {
+    cudaMemcpyToSymbol(EB_CHIP_OFFSET_ROW, dims.chip_offset_row, sizeof(int) * MAX_CHIPS);
+    cudaMemcpyToSymbol(EB_CHIP_OFFSET_COL, dims.chip_offset_col, sizeof(int) * MAX_CHIPS);
+    cudaMemcpyToSymbol(EB_NUM_CHIPS, &dims.num_chips, sizeof(int));
+    cudaMemcpyToSymbol(EB_GLOBAL_COLS, &dims.cols_2d, sizeof(int));
+    cudaDeviceSynchronize();
+}
 
 // ============================================================================
 // CUDA上下文管理
@@ -63,12 +79,12 @@ void destroy_cuda_context(CudaContext* context) {
 // 数据结构定义
 // ============================================================================
 
-// 原始数据包头布局（32字节）
+// bar 中的包头布局（32字节，不含 magic word，magic 在 dataPacker 中被跳过）
 struct __attribute__((packed)) RawPacketHeader {
-    uint64_t magic_word;        // 魔数
     uint64_t t0;                // 时间戳T0
     uint64_t t0_sync;           // 同步时间戳
     uint64_t pid_sid_feb_word;  // PID/SID/FEB_ID复合字段
+    uint64_t size_field;        // 数据大小字段（不参与解析，仅占位）
 };
 
 // 批次元数据
@@ -85,6 +101,7 @@ struct WarpHeaderCache {
     uint64_t pid;          // 包ID
     uint16_t sid;          // 序列ID
     uint8_t  feb_id;       // 前端板ID
+    uint8_t  tpx4_id;      // TPX4芯片编号 (0~3)
 };
 
 // 每个Warp最多缓存的batch数量
@@ -237,8 +254,6 @@ __global__ void processBarDataWarpOptKernel(
     unsigned int totalDataBlocks,
     ParsedData* pParsedData)
 {
-    // 常量定义
-    const int NUM_COLUMNS = 512;
     const int WARP_SIZE = 32;
 
     // 线程索引计算
@@ -296,6 +311,7 @@ __global__ void processBarDataWarpOptKernel(
             warp_cache[warp_id][lane_id].pid = pid_sid_word >> 16;
             warp_cache[warp_id][lane_id].sid = (pid_sid_word & 0xFFFF) >> 7;
             warp_cache[warp_id][lane_id].feb_id = (pid_sid_word & 0x7F) >> 2;
+            warp_cache[warp_id][lane_id].tpx4_id = pid_sid_word & 0x3;
 
             // 记录batch索引
             cached_batch_ids[warp_id][lane_id] = batch_to_load;
@@ -314,6 +330,7 @@ __global__ void processBarDataWarpOptKernel(
         uint64_t t0, t0_sync, pid;
         uint16_t sid;
         uint8_t feb_id;
+        uint8_t tpx4_id;
 
         // 在缓存中查找当前线程的batch
         bool found_in_cache = false;
@@ -325,6 +342,7 @@ __global__ void processBarDataWarpOptKernel(
                 pid = warp_cache[warp_id][cache_idx].pid;
                 sid = warp_cache[warp_id][cache_idx].sid;
                 feb_id = warp_cache[warp_id][cache_idx].feb_id;
+                tpx4_id = warp_cache[warp_id][cache_idx].tpx4_id;
                 found_in_cache = true;
                 break;
             }
@@ -342,6 +360,7 @@ __global__ void processBarDataWarpOptKernel(
             pid = pid_sid_word >> 16;
             sid = (pid_sid_word & 0xFFFF) >> 7;
             feb_id = (pid_sid_word & 0x7F) >> 2;
+            tpx4_id = pid_sid_word & 0x3;
         }
 
         // ====================================================================
@@ -366,11 +385,20 @@ __global__ void processBarDataWarpOptKernel(
         pParsedData[i].PID = pid;
         pParsedData[i].SID = sid;
         pParsedData[i].FEB_ID = feb_id;
+        pParsedData[i].TPX4_ID = tpx4_id;
 
         // 计算派生字段
         uint16_t t0_sync_low16 = t0_sync & 0xFFFF;
         pParsedData[i].TOF = (uint16_t)single_parse_result.ToA - t0_sync_low16;  // 飞行时间
-        pParsedData[i].POS = single_parse_result.Row * NUM_COLUMNS + single_parse_result.Col;  // 一维位置
+
+        // 计算全局绝对位置（考虑多芯片偏移）
+        int global_row = single_parse_result.Row;
+        int global_col = single_parse_result.Col;
+        if (EB_NUM_CHIPS > 1 && tpx4_id >= 0 && tpx4_id < EB_NUM_CHIPS) {
+            global_row += EB_CHIP_OFFSET_ROW[tpx4_id];
+            global_col += EB_CHIP_OFFSET_COL[tpx4_id];
+        }
+        pParsedData[i].POS = global_row * EB_GLOBAL_COLS + global_col;
     }
 }
 
@@ -397,7 +425,8 @@ extern "C" bool launch_gpu_kernel_warp_opt_only(
     int batchCount,
     unsigned int totalDataBlocks,
     ParsedData* pParsedData,
-    BatchInfo** out_d_batchInfo
+    BatchInfo** out_d_batchInfo,
+    int headSize
 ) {
     if (stream == nullptr || barData == nullptr || batchInfo == nullptr ||
         batchCount <= 0 || totalDataBlocks == 0 || pParsedData == nullptr) {
@@ -433,7 +462,7 @@ extern "C" bool launch_gpu_kernel_warp_opt_only(
         barData,
         d_batchInfo,
         batchCount,
-        0,  // headSize在BatchInfo中已包含，这里传0
+        headSize,
         totalDataBlocks,
         pParsedData
     );

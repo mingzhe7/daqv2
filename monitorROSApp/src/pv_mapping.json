@@ -64,8 +64,8 @@
                     "update_interval": 1.0
                 },
                 {
-                    "field_name": "ena_pll",
-                    "config_path": "PLL_Center_Conf.ena_pll",
+                    "field_name": "en_pll",
+                    "config_path": "PLL_Center_Conf.en_pll",
                     "update_interval": 1.0
                 },
                 {
@@ -112,7 +112,6 @@
         }
     ]
 }
-
 
 
 

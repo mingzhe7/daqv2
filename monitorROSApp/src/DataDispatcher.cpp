@@ -51,6 +51,9 @@ DataDispatcher::~DataDispatcher() {
 
 int DataDispatcher::start() {
     m_stopRequested = false;
+    // 重置队列状态，清除上一轮 stop() 设置的 stopped_ 标记
+    m_gpuReaperQueue.reset();
+    m_finalCleanupQueue.reset();
     m_dispatchThread = std::thread(&DataDispatcher::dispatchLoop, this);
     m_gpuReaperThread = std::thread(&DataDispatcher::gpuReaperLoop, this);
     m_finalCleanupThread = std::thread(&DataDispatcher::finalCleanupLoop, this);
@@ -312,22 +315,15 @@ void DataDispatcher::finalCleanupLoop() {
                 std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " bar已解绑" << std::endl;
             }
 
-            // 3. 定时发布热力图（现在数据已经对 CPU 可见）
+            // 3. 定时发布热力图
             auto now = std::chrono::steady_clock::now();
             if (now - m_last_heatmap_publish_time > m_heatmap_publish_interval) {
                 std::lock_guard<std::mutex> lock(m_heatmapStreamMutex);
-
-                // 串行化发布：在CPU读取heatmapProcessor内部的UM直方图前，
-                // 先等待heatmap stream里所有已提交的GPU更新都完成，且发布期间禁止继续enqueue新任务。
-                cudaError_t heatmapSyncErr = cudaStreamSynchronize(m_heatmapStream);
-                if (heatmapSyncErr != cudaSuccess) {
-                    std::cerr << "[finalCleanupLoop] Job #" << job.id
-                              << " heatmap stream同步失败: " << cudaGetErrorString(heatmapSyncErr) << std::endl;
-                } else {
-                    std::cout << "[finalCleanupLoop] Job #" << job.id << " 发布热力图..." << std::endl;
-                    m_heatmapController->publishHeatmap(m_cleanupStream);
-                    m_last_heatmap_publish_time = now;
-                }
+                // 同步 heatmap stream，确保所有排队的 scatter kernel 完成后 CPU 才能安全读直方图
+                cudaStreamSynchronize(m_heatmapStream);
+                std::cout << "[finalCleanupLoop] Job #" << job.id << " 发布热力图..." << std::endl;
+                m_heatmapController->publishHeatmap(m_cleanupStream);
+                m_last_heatmap_publish_time = now;
             }
 
             // 在所有 GPU 任务完成后调用 afterWrite()

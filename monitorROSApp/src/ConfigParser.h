@@ -109,6 +109,9 @@ private:
     
     //  从configManager更新单个PV的值
     void updatePvFromConfigManager(const std::string& pv_name);
+
+    //  将 PV 当前值回写到 configManager
+    void syncPvToConfigManager(const std::string& pv_name, epics::pvDatabase::PVRecord& pv_record);
     
     // [修改] 元命令处理函数
     std::string handleWritePv(const rapidjson::Value& params);

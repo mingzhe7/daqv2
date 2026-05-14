@@ -98,6 +98,12 @@ public:
         cond_.notify_all();
     }
 
+    void reset() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        queue_.clear();
+        stopped_ = false;
+    }
+
     bool is_stopped() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return stopped_;

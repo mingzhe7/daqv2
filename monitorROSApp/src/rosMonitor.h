@@ -51,6 +51,14 @@ class rosMonitor : public rosDevice {
             pHeatmapController = controller;
         }
 
+        config::configManager* getConfigManager() const {
+            return pConfig;
+        }
+
+        const std::string& getConfigPath() const {
+            return conf;
+        }
+
         // 用于在 HeatmapController 设置后重新创建 DataDispatcher
         void recreateDataDispatcher();
         

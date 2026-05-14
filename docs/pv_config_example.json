@@ -1,0 +1,54 @@
+{
+  "pvs": [
+    {
+      "name": "CTRL_REG",
+      "type": "structure",
+      "fields": {
+        "ENABLE": "int",
+        "MODE": "int",
+        "INT_ACK": "int"
+      }
+    },
+    {
+      "name": "CFG_REG",
+      "type": "structure",
+      "fields": {
+        "CLK_DIV": "int",
+        "TIMEOUT": "int"
+      }
+    },
+    {
+      "name": "PLL_Center_Conf",
+      "type": "structure",
+      "fields": {
+        "select_local_clk_ref_pll": "int",
+        "res": "int",
+        "icp": "int",
+        "adj_cp": "int",
+        "div_2_ON": "int",
+        "en_pll": "int",
+        "cap_small": "int",
+        "cap_large": "int",
+        "rst_vcntr_vdd": "int",
+        "adj_vco": "int"
+      }
+    },
+    {
+      "name": "DATA_REG",
+      "type": "structure",
+      "fields": {
+        "PAYLOAD": "int"
+      }
+    },
+    {
+      "name": "Temperature",
+      "type": "scalar",
+      "scalar_type": "double"
+    },
+    {
+      "name": "Status",
+      "type": "scalar",
+      "scalar_type": "string"
+    }
+  ]
+}

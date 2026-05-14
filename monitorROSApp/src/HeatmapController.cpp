@@ -4,7 +4,8 @@
 #include <stdexcept>
 #include <iostream>
 
-HeatmapController::HeatmapController(std::shared_ptr<ImagePublisher> data_publisher)
+HeatmapController::HeatmapController(std::shared_ptr<ImagePublisher> data_publisher,
+                                     const HistogramDimensions& hist_dims)
     : m_data_publisher(data_publisher),
       m_is_running(false),
       current_mode_(VisualizationMode::D2),
@@ -15,14 +16,11 @@ HeatmapController::HeatmapController(std::shared_ptr<ImagePublisher> data_publis
     if (!m_data_publisher) {
         throw std::runtime_error("HeatmapController requires a valid data publisher (ImagePublisher).");
     }
-    
+
     m_gpu_processor = heatmapProcessor::getInstance();
-    
+
     if (m_gpu_processor && !m_gpu_processor->isInitialized()) {
-        // max_batch_size 需要足够大以容纳每批次的ParsedData数量
-        // 当前每批次可能随 simulation 包大小变大而上升（例如 32KB 时可到 ~6.6M）
-        // 设置为 700 万以留有余量，避免 valid_flags 越界导致非法访问。
-        CudaResult result = m_gpu_processor->initialize(7000000);
+        CudaResult result = m_gpu_processor->initialize(7000000, hist_dims);
         if (result != CudaResult::SUCCESS) {
             std::cerr << "[ERROR] HeatmapController: heatmapProcessor initialize FAILED, disabling heatmap. result="
                       << static_cast<int>(result) << std::endl;
@@ -164,6 +162,9 @@ void HeatmapController::publishHeatmap(cudaStream_t host_stream) {
         std::cout << "[DEBUG publishHeatmap] 调用updateHeatmap..." << std::endl;
         m_data_publisher->updateHeatmap(heatmap_data, dims);
         std::cout << "[DEBUG publishHeatmap] updateHeatmap完成" << std::endl;
+
+        // 标记"下一帧 aggregate 开头清零 hist"，实现 publish 间隔内的时间窗口累加
+        m_gpu_processor->markForClearNextFrame();
     } else {
         publishError("Failed to get heatmap data from GPU.");
     }

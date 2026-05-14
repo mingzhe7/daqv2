@@ -66,7 +66,8 @@ public:
      */
     int launchGpuKernel(void** pBar, void** pWriteBar, const BatchInfo* batchInfo, int batchCount,
                          unsigned int totalDataBlocks, ParsedData* outputBuffer,
-                         cudaEvent_t event, BatchInfo** out_d_batchInfo = nullptr);
+                         cudaEvent_t event, BatchInfo** out_d_batchInfo = nullptr,
+                         int headSize = 40);
 
     /**
      * @brief 解绑 GPU 处理完成后的 bar（AGX Orin 统一内存必须）

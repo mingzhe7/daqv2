@@ -22,8 +22,10 @@ public:
     /**
      * @brief 构造函数
      * @param data_publisher 指向用于发布NDArray数据的ImagePublisher实例的共享指针。
+     * @param hist_dims 直方图维度配置（从 config.json 加载）
      */
-    HeatmapController(std::shared_ptr<ImagePublisher> data_publisher);
+    HeatmapController(std::shared_ptr<ImagePublisher> data_publisher,
+                      const HistogramDimensions& hist_dims = HistogramDimensions{});
     
     /**
      * @brief 析构函数。

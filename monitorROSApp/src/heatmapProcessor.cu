@@ -30,13 +30,25 @@ __global__ void filterDataKernel(const ParsedData* pData, size_t num_elements, b
 // ===================================================================
 
 heatmapProcessor::heatmapProcessor() {
-    // 在构造函数中创建哈希表实例
+    // 两种聚合器都实例化，运行时按 aggregator_type_ 选用。
     m_hash_table = std::make_unique<GlobalGpuHashTable>();
+    m_direct_hist = std::make_unique<DirectHistogram>();
 }
 
 heatmapProcessor::~heatmapProcessor() {
-    // std::unique_ptr 会自动调用 m_hash_table 的析构函数，
-    // 该析构函数会调用 free() 来释放哈希表的内存，无需手动操作。
+    if (m_agg_start_event_) cudaEventDestroy(m_agg_start_event_);
+    if (m_agg_end_event_)   cudaEventDestroy(m_agg_end_event_);
+    // std::unique_ptr 会自动调用 m_hash_table 的析构函数
+}
+
+void heatmapProcessor::setAggregatorType(AggregatorType type) {
+    std::lock_guard<std::mutex> lock(processing_mutex_);
+    if (aggregator_type_ != type) {
+        aggregator_type_ = type;
+        std::cout << "[heatmapProcessor] Aggregator 切换为: "
+                  << (type == AggregatorType::HASHTABLE ? "HASHTABLE" : "DIRECT")
+                  << std::endl;
+    }
 }
 
 std::shared_ptr<heatmapProcessor> heatmapProcessor::getInstance() {
@@ -70,10 +82,26 @@ void heatmapProcessor::setVisualizationFields(FieldID x_field, FieldID y_field, 
     current_z_field_ = z_field;
 }
 
-CudaResult heatmapProcessor::initialize(size_t max_batch_size) {
+CudaResult heatmapProcessor::initialize(size_t max_batch_size, const HistogramDimensions& dims) {
     std::lock_guard<std::mutex> lock(processing_mutex_);
     if (initialized_) return CudaResult::SUCCESS;
     max_batch_size_ = max_batch_size;
+    dims_ = dims;
+
+    // 将维度配置同步到 GPU __constant__ 内存（聚合 kernel + eventBuilder kernel + DirectHistogram）
+    syncHistogramDimensionsToGpu(dims_);
+    syncChipLayoutToEventBuilder(dims_);
+    syncDirectHistogramDims(dims_);
+
+    // 创建时序诊断事件（非 DisableTiming，要测 elapsed time）
+    cudaEventCreate(&m_agg_start_event_);
+    cudaEventCreate(&m_agg_end_event_);
+    std::cout << "[heatmapProcessor] 初始化维度: "
+              << "1D=" << dims_.bins_1d
+              << ", 2D=" << dims_.rows_2d << "x" << dims_.cols_2d
+              << ", 3D=" << dims_.rows_3d << "x" << dims_.cols_3d << "x" << dims_.depth_3d
+              << std::endl;
+
     CudaResult result = allocateDeviceMemory();
     if (result == CudaResult::SUCCESS) {
         initialized_ = true;
@@ -107,19 +135,92 @@ CudaResult heatmapProcessor::processDataAsync(const ParsedData* pData_pinned_hos
         return CudaResult::SUCCESS;
     }
 
-    // --- 步骤 1: 筛选数据 (自身职责) ---
+    // 计算当前模式对应的直方图缓冲区字节大小
+    size_t hist_bytes = 0;
+    switch (current_mode_) {
+        case VisualizationMode::D1:
+            hist_bytes = (size_t)dims_.bins_1d * sizeof(int);
+            break;
+        case VisualizationMode::D2:
+            hist_bytes = (size_t)dims_.rows_2d * dims_.cols_2d * sizeof(int);
+            break;
+        case VisualizationMode::D3:
+            hist_bytes = (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d * sizeof(int);
+            break;
+    }
+
+    // 非阻塞查询上一帧的聚合耗时（若已就绪），累计统计
+    if (m_frame_count_ > 0 && m_agg_start_event_ && m_agg_end_event_) {
+        if (cudaEventQuery(m_agg_end_event_) == cudaSuccess) {
+            float last_ms = 0.0f;
+            if (cudaEventElapsedTime(&last_ms, m_agg_start_event_, m_agg_end_event_) == cudaSuccess) {
+                m_agg_time_acc_ms_ += last_ms;
+                m_agg_time_samples_++;
+                if (last_ms > m_agg_time_max_ms_) m_agg_time_max_ms_ = last_ms;
+            }
+        }
+    }
+
+    // 每 100 帧打印一次统计
+    if (m_frame_count_ > 0 && (m_frame_count_ % 100) == 0) {
+        double avg = (m_agg_time_samples_ > 0)
+                     ? (m_agg_time_acc_ms_ / static_cast<double>(m_agg_time_samples_))
+                     : -1.0;
+        std::cout << "[heatmapProcessor] agg="
+                  << (aggregator_type_ == AggregatorType::HASHTABLE ? "HASHTABLE" : "DIRECT")
+                  << " frame=" << m_frame_count_
+                  << " N=" << num_elements
+                  << " last100: avg=" << avg << "ms"
+                  << " max=" << m_agg_time_max_ms_ << "ms"
+                  << " samples=" << m_agg_time_samples_ << std::endl;
+        m_agg_time_acc_ms_ = 0.0;
+        m_agg_time_max_ms_ = 0.0;
+        m_agg_time_samples_ = 0;
+    }
+    m_frame_count_++;
+
+    // 聚合耗时开始打点（诊断）
+    if (m_agg_start_event_) cudaEventRecord(m_agg_start_event_, stream);
+
+    // --- 步骤 0: publish 触发的清零（时间窗口累加的起点）---
+    // 只有当 publish 刚读完 hist 并 mark 过，下一帧开头才清零，
+    // 保证两次 publish 之间所有 aggregate 累加到同一 hist
+    if (m_should_clear_.exchange(false, std::memory_order_acq_rel)) {
+        int* target_hist = nullptr;
+        switch (current_mode_) {
+            case VisualizationMode::D1: target_hist = d_histogram_1d_; break;
+            case VisualizationMode::D2: target_hist = d_histogram_2d_; break;
+            case VisualizationMode::D3: target_hist = d_histogram_3d_; break;
+        }
+        if (target_hist && hist_bytes > 0) {
+            cudaMemsetAsync(target_hist, 0, hist_bytes, stream);
+        }
+    }
+
+    // --- 步骤 1: 筛选数据 (两种聚合器都需要) ---
     int threads = THREADS_PER_BLOCK;
     int blocks = (num_elements + threads - 1) / threads;
     filterDataKernel<<<blocks, threads, 0, stream>>>(pData_pinned_host, num_elements, d_valid_flags_);
-    
-    // --- 步骤 2: (阶段一) 委托给哈希表进行聚合 ---
-    m_hash_table->aggregate(pData_pinned_host, num_elements, d_valid_flags_,
-                             current_x_field_, current_y_field_, current_z_field_,
-                             current_mode_, stream);
 
-    // --- 步骤 3: (阶段二) 委托给哈希表进行散播 ---
-    m_hash_table->scatter(d_histogram_1d_, d_histogram_2d_, d_histogram_3d_,
-                           current_mode_, stream);
+    if (aggregator_type_ == AggregatorType::HASHTABLE) {
+        // 现行路径：clear → aggregate → scatter
+        m_hash_table->clear(stream);
+        m_hash_table->aggregate(pData_pinned_host, num_elements, d_valid_flags_,
+                                current_x_field_, current_y_field_, current_z_field_,
+                                current_mode_, stream);
+        m_hash_table->scatter(d_histogram_1d_, d_histogram_2d_, d_histogram_3d_,
+                              current_mode_, stream, hist_bytes);
+    } else {
+        // DIRECT 路径：memset hist + warp-merge + atomicAdd（单 kernel）
+        m_direct_hist->aggregate(pData_pinned_host, num_elements, d_valid_flags_,
+                                 current_x_field_, current_y_field_, current_z_field_,
+                                 current_mode_, stream,
+                                 d_histogram_1d_, d_histogram_2d_, d_histogram_3d_,
+                                 hist_bytes);
+    }
+
+    // 聚合耗时结束打点
+    if (m_agg_end_event_) cudaEventRecord(m_agg_end_event_, stream);
 
     // 4. 在流水线末尾记录事件
     cudaError_t err = cudaEventRecord(completion_event, stream);
@@ -140,15 +241,17 @@ CudaResult heatmapProcessor::resetHistogramUnlocked() {
     if (!initialized_ || !m_hash_table) return CudaResult::ERROR_NOT_INITIALIZED;
 
     // 1. 委托哈希表清空它自己的内部状态
-    m_hash_table->clear(0); // 在默认流上清空
+    m_hash_table->clear(0);
 
-    // 2. 清空最终的直方图
-    cudaMemset(d_histogram_1d_, 0, (size_t)HISTOGRAM_BINS_1D * sizeof(int));
-    cudaMemset(d_histogram_2d_, 0, (size_t)HISTOGRAM_ROWS_2D * HISTOGRAM_COLS_2D * sizeof(int));
-    cudaMemset(d_histogram_3d_, 0, (size_t)HISTOGRAM_ROWS_3D * HISTOGRAM_COLS_3D * HISTOGRAM_DEPTH_3D * sizeof(int));
-    
-    // 等待所有清空操作完成
+    // 2. 清空最终的直方图（使用运行时维度）
+    cudaMemset(d_histogram_1d_, 0, (size_t)dims_.bins_1d * sizeof(int));
+    cudaMemset(d_histogram_2d_, 0, (size_t)dims_.rows_2d * dims_.cols_2d * sizeof(int));
+    cudaMemset(d_histogram_3d_, 0, (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d * sizeof(int));
+
     cudaDeviceSynchronize();
+
+    // 显式清零后，下一帧不用再清一次
+    m_should_clear_.store(false, std::memory_order_release);
 
     return CudaResult::SUCCESS;
 }
@@ -156,37 +259,35 @@ CudaResult heatmapProcessor::resetHistogramUnlocked() {
 /**
  * @brief [缺失的函数实现] 从GPU获取计算完成的直方图数据
  */
-CudaResult heatmapProcessor::getHistogramData(std::vector<double>& cpu_data, std::vector<int>& dims) {
+CudaResult heatmapProcessor::getHistogramData(std::vector<double>& cpu_data, std::vector<int>& out_dims) {
     // 不使用 processing_mutex_ 锁，避免与 processDataAsync 产生锁竞争
     // 调用者已经通过 cudaEventSynchronize 确保了当前 job 的 GPU 写入完成
-    // 注意：这意味着读取的是"某个时刻"的直方图快照，可能不包含最新数据
     if (!initialized_) return CudaResult::ERROR_NOT_INITIALIZED;
 
     cpu_data.clear();
-    dims.clear();
+    out_dims.clear();
 
-    // 直接从 Unified Memory 读取数据
-    // 调用者已经通过 cudaEventSynchronize 确保了 GPU 写入完成
     switch (current_mode_) {
         case VisualizationMode::D1: {
-            size_t size = HISTOGRAM_BINS_1D;
+            size_t size = dims_.bins_1d;
             cpu_data.resize(size);
             for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_1d_[i]);
-            dims = {HISTOGRAM_BINS_1D};
+            out_dims = {dims_.bins_1d};
             break;
         }
         case VisualizationMode::D2: {
-            size_t size = (size_t)HISTOGRAM_ROWS_2D * HISTOGRAM_COLS_2D;
+            size_t size = (size_t)dims_.rows_2d * dims_.cols_2d;
             cpu_data.resize(size);
             for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_2d_[i]);
-            dims = {HISTOGRAM_ROWS_2D, HISTOGRAM_COLS_2D};
+            // NTNDArray 约定: dim[0]=x(cols, 最快变化), dim[1]=y(rows, 慢变化)
+            out_dims = {dims_.cols_2d, dims_.rows_2d};
             break;
         }
         case VisualizationMode::D3: {
-            size_t size = (size_t)HISTOGRAM_ROWS_3D * HISTOGRAM_COLS_3D * HISTOGRAM_DEPTH_3D;
+            size_t size = (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d;
             cpu_data.resize(size);
             for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_3d_[i]);
-            dims = {HISTOGRAM_DEPTH_3D, HISTOGRAM_ROWS_3D, HISTOGRAM_COLS_3D};
+            out_dims = {dims_.depth_3d, dims_.rows_3d, dims_.cols_3d};
             break;
         }
     }
@@ -204,12 +305,12 @@ CudaResult heatmapProcessor::allocateDeviceMemory() {
         return CudaResult::ERROR_MEMORY_ALLOCATION;
     }
 
-    // 2. 分配自己需要的内存
-    err = cudaMallocManaged(&d_histogram_1d_, (size_t)HISTOGRAM_BINS_1D * sizeof(int));
+    // 2. 分配自己需要的内存（使用运行时维度）
+    err = cudaMallocManaged(&d_histogram_1d_, (size_t)dims_.bins_1d * sizeof(int));
     if (err != cudaSuccess) return CudaResult::ERROR_MEMORY_ALLOCATION;
-    err = cudaMallocManaged(&d_histogram_2d_, (size_t)HISTOGRAM_ROWS_2D * HISTOGRAM_COLS_2D * sizeof(int));
+    err = cudaMallocManaged(&d_histogram_2d_, (size_t)dims_.rows_2d * dims_.cols_2d * sizeof(int));
     if (err != cudaSuccess) return CudaResult::ERROR_MEMORY_ALLOCATION;
-    err = cudaMallocManaged(&d_histogram_3d_, (size_t)HISTOGRAM_ROWS_3D * HISTOGRAM_COLS_3D * HISTOGRAM_DEPTH_3D * sizeof(int));
+    err = cudaMallocManaged(&d_histogram_3d_, (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d * sizeof(int));
     if (err != cudaSuccess) return CudaResult::ERROR_MEMORY_ALLOCATION;
     
     err = cudaMallocManaged(&d_valid_flags_, max_batch_size_ * sizeof(bool));
@@ -258,9 +359,9 @@ CudaResult heatmapProcessor::attachInternalToStreamUnlocked(cudaStream_t stream,
         return CudaResult::ERROR_MEMORY_COPY;
     }
 
-    if (!attach(d_histogram_1d_, (size_t)HISTOGRAM_BINS_1D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
-    if (!attach(d_histogram_2d_, (size_t)HISTOGRAM_ROWS_2D * HISTOGRAM_COLS_2D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
-    if (!attach(d_histogram_3d_, (size_t)HISTOGRAM_ROWS_3D * HISTOGRAM_COLS_3D * HISTOGRAM_DEPTH_3D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_1d_, (size_t)dims_.bins_1d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_2d_, (size_t)dims_.rows_2d * dims_.cols_2d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_3d_, (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
     if (!attach(d_valid_flags_, max_batch_size_ * sizeof(bool))) return CudaResult::ERROR_MEMORY_COPY;
 
     return CudaResult::SUCCESS;
@@ -280,9 +381,9 @@ CudaResult heatmapProcessor::attachInternalToHostUnlocked(cudaStream_t stream) {
         return CudaResult::ERROR_MEMORY_COPY;
     }
 
-    if (!attach(d_histogram_1d_, (size_t)HISTOGRAM_BINS_1D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
-    if (!attach(d_histogram_2d_, (size_t)HISTOGRAM_ROWS_2D * HISTOGRAM_COLS_2D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
-    if (!attach(d_histogram_3d_, (size_t)HISTOGRAM_ROWS_3D * HISTOGRAM_COLS_3D * HISTOGRAM_DEPTH_3D * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_1d_, (size_t)dims_.bins_1d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_2d_, (size_t)dims_.rows_2d * dims_.cols_2d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
+    if (!attach(d_histogram_3d_, (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d * sizeof(int))) return CudaResult::ERROR_MEMORY_COPY;
     if (!attach(d_valid_flags_, max_batch_size_ * sizeof(bool))) return CudaResult::ERROR_MEMORY_COPY;
 
     return CudaResult::SUCCESS;

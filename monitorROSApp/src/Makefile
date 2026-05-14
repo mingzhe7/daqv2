@@ -12,36 +12,47 @@ CUDA_LIB_eventBuilder_kernel := $(SRC_DIR)/libeventBuilder_kernel.so
 CUDA_LIB_eventBuilder_kernel_warp_opt := $(SRC_DIR)/libeventBuilder_kernel_warp_opt.so
 CUDA_LIB_heatmapProcessor := $(SRC_DIR)/libheatmapProcessor.so
 CUDA_LIB_GlobalGpuHashTable := $(SRC_DIR)/libGlobalGpuHashTable.so
+CUDA_LIB_DirectHistogram := $(SRC_DIR)/libDirectHistogram.so
+
+# Jetson AGX Orin 需要 sm_87。__match_any_sync 等 warp intrinsic 要求 sm_70+
+NVCC_FLAGS := -arch=sm_87 -Xcompiler -fPIC -shared
+NVCC_FLAGS_DIRECT := -arch=sm_87 -Xcompiler -fPIC -shared
+
 #	nvcc -Xcompiler -fPIC -shared -I ../../include -o libeventBuilder_kernel.so eventBuilder_kernel.cu
-all: cudaRingPD eventBuilder_kernel eventBuilder_kernel_warp_opt heatmapProcessor GlobalGpuHashTable rosApp
+all: cudaRingPD eventBuilder_kernel eventBuilder_kernel_warp_opt heatmapProcessor GlobalGpuHashTable DirectHistogram rosApp
 
 # Ensure custom CUDA shared libraries are rebuilt during EPICS "install"
-install: cudaRingPD eventBuilder_kernel eventBuilder_kernel_warp_opt heatmapProcessor GlobalGpuHashTable
+install: cudaRingPD eventBuilder_kernel eventBuilder_kernel_warp_opt heatmapProcessor GlobalGpuHashTable DirectHistogram
 
 cudaRingPD: $(CUDA_LIB_cudaRingPD)
 eventBuilder_kernel: $(CUDA_LIB_eventBuilder_kernel)
 eventBuilder_kernel_warp_opt: $(CUDA_LIB_eventBuilder_kernel_warp_opt)
 heatmapProcessor: $(CUDA_LIB_heatmapProcessor)
 GlobalGpuHashTable: $(CUDA_LIB_GlobalGpuHashTable)
+DirectHistogram: $(CUDA_LIB_DirectHistogram)
 
 $(CUDA_LIB_cudaRingPD): $(SRC_DIR)/cudaRingPD.cu
-	nvcc -Xcompiler -fPIC -shared -I $(CUDA_INC) -o $@ $<
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -o $@ $<
 	cp -f $@ $(CUDA_LIB_DIR)/
 
 $(CUDA_LIB_eventBuilder_kernel): $(SRC_DIR)/eventBuilder_kernel.cu
-	nvcc -Xcompiler -fPIC -shared -I $(CUDA_INC) -o $@ $<
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -o $@ $<
 	cp -f $@ $(CUDA_LIB_DIR)/
 
 $(CUDA_LIB_eventBuilder_kernel_warp_opt): $(SRC_DIR)/eventBuilder_kernel_warp_opt.cu
-	nvcc -Xcompiler -fPIC -shared -I $(CUDA_INC) -o $@ $<
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -o $@ $<
 	cp -f $@ $(CUDA_LIB_DIR)/
 
 $(CUDA_LIB_heatmapProcessor): $(SRC_DIR)/heatmapProcessor.cu
-	nvcc -Xcompiler -fPIC -shared -I $(CUDA_INC) -o $@ $<
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -o $@ $<
 	cp -f $@ $(CUDA_LIB_DIR)/
 
 $(CUDA_LIB_GlobalGpuHashTable): $(SRC_DIR)/GlobalGpuHashTable.cu
-	nvcc -Xcompiler -fPIC -shared -I $(CUDA_INC) -o $@ $<
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -o $@ $<
+	cp -f $@ $(CUDA_LIB_DIR)/
+
+$(CUDA_LIB_DirectHistogram): $(SRC_DIR)/DirectHistogram.cu $(SRC_DIR)/DirectHistogram.h
+	nvcc $(NVCC_FLAGS_DIRECT) -I $(CUDA_INC) -o $@ $<
 	cp -f $@ $(CUDA_LIB_DIR)/
 
 rosApp:
@@ -72,11 +83,13 @@ monitorROS_DBD += registerChannelProviderLocal.dbd
 #monitorROS_LIBS += xxx
 monitorROS_LIBS += neutronROSSupport
 monitorROS_LIBS += xdma
-monitorROS_LIBS += cudaRingPD
-monitorROS_LIBS += cudaRing1D
-monitorROS_LIBS += eventBuilder_kernel_warp_opt
-monitorROS_LIBS += heatmapProcessor
-monitorROS_LIBS += GlobalGpuHashTable
+# CUDA 自定义共享库通过 SYS_LIBS 链接，避免 EPICS 查找 .a 静态库
+monitorROS_SYS_LIBS += cudaRingPD
+monitorROS_SYS_LIBS += cudaRing1D
+monitorROS_SYS_LIBS += eventBuilder_kernel_warp_opt
+monitorROS_SYS_LIBS += heatmapProcessor
+monitorROS_SYS_LIBS += GlobalGpuHashTable
+monitorROS_SYS_LIBS += DirectHistogram
 # GUI stripped: no guiSupport
 monitorROS_LIBS += pvDatabase
 monitorROS_LIBS += nt
@@ -126,6 +139,7 @@ monitorROS_SRCS += rawProducer.cpp
 monitorROS_SRCS += eventProducer.cpp
 monitorROS_SRCS += eventStruct.cpp
 monitorROS_SRCS += ImagePublisher.cpp
+monitorROS_SRCS += PVRecordWithCallback.cpp
 monitorROS_SRCS += kafka_utils.cpp
 monitorROS_SRCS += ConfigParser.cpp
 #monitorROS_SRCS += test_configparser.cpp
@@ -152,4 +166,5 @@ USR_CXXFLAGS += $(shell python3-config --cflags )
 USR_CXXFLAGS +=-I${TOP}/include/
 USR_CXXFLAGS += $(shell python3-config --cflags )
 USR_LDFLAGS += -pthread
+USR_LDFLAGS += -L$(TOP)/lib/linux-aarch64 -Wl,-rpath,$(abspath $(TOP)/lib/linux-aarch64)
 #USR_LDFLAGS += $(shell python3-config --ldflags --embed)

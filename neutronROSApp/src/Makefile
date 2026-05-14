@@ -1,12 +1,15 @@
 TOP=../..
 
-all: cudaRing1D rosBase
+SRC_DIR_NR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+TOP_ABS_NR := $(abspath $(SRC_DIR_NR)/../..)
 
-cudaRing1D: cudaRing1D.cu
-	
-	 nvcc -g  -Xcompiler -fPIC -shared -o libcudaRing1D.so cudaRing1D.cu
-	cp libcudaRing1D.so ${TOP}/lib/linux-aarch64/
-	rm -f libcudaRing1D.so
+all: cudaRing1D rosBase
+install: cudaRing1D
+
+cudaRing1D: $(SRC_DIR_NR)/cudaRing1D.cu
+	nvcc -g -Xcompiler -fPIC -shared -o $(SRC_DIR_NR)/libcudaRing1D.so $(SRC_DIR_NR)/cudaRing1D.cu
+	cp -f $(SRC_DIR_NR)/libcudaRing1D.so $(TOP_ABS_NR)/lib/linux-aarch64/
+	rm -f $(SRC_DIR_NR)/libcudaRing1D.so
 
 
 rosBase:
@@ -68,8 +71,9 @@ INC += baseDataStructs.h
 neutronROSSupport_LIBS += asyn
 neutronROSSupport_LIBS += $(EPICS_BASE_IOC_LIBS)
 neutronROSSupport_LIBS += rdkafka++
-neutronROSSupport_LIBS += cudaRing1D
-neutronROSSupport_LIBS += cudart
+# CUDA 自定义共享库通过 SYS_LIBS 链接，避免 EPICS 查找 .a 静态库
+neutronROSSupport_SYS_LIBS += cudaRing1D
+neutronROSSupport_SYS_LIBS += cudart
 
 #neutronROSSupport_SRCS += asynROSRegister.cpp
 neutronROSSupport_SRCS += asynServer.cpp

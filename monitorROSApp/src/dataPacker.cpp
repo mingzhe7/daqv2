@@ -25,10 +25,10 @@ dataPacker::dataPacker(std::vector<dataRing*> *pRings, cudaRing1D *pR1)
     : dataPackerBase(pRings, pR1),
       isConfigured(false),
       packetSize(0),
-      headerSize(40),
+      headerSize(32),  // bar 中的包头不含 magic word（8B），实际头=T0+T0_sync+PID_SID+size=32B
       footerSize(sizeof(uint64_t)),
       debugLevel(0),
-      endSize(2*sizeof(uint64_t)), // 确保 endSize 已初始化
+      endSize(3*sizeof(uint64_t)), // bar 末尾=checksum(8B)+tail(8B)+溢出(8B)=24B
       runCtrl(false),has_end_marker_packet(false) { // 初始化 runCtrl
       // 初始化 return_queues，为每个 ring 初始化一个队列
       return_queues.reserve(pRings->size());
@@ -103,7 +103,15 @@ int dataPacker::start() {
     
     // 设置运行标志
     runCtrl = true;
-    
+
+    // 重置所有内部队列，清除上一轮 stop() 设置的 stopped_ 标记
+    channel_queue.reset();
+    packet_queue.reset();
+    completed_group_queue.reset();
+    for (auto& q : return_queues) {
+        if (q) q->reset();
+    }
+
     // 为每个dataRing启动一个独立的处理线程
     for (size_t i = 0; i < pRings->size(); ++i) {
         ringProcessingThreads.emplace_back(&dataPacker::runRingProcessing, this, i);
@@ -756,7 +764,7 @@ void dataPacker::aggregateAndPackNextBar() {
     uint64_t bytesWrittenToBar = 0;
     int packetCountInBar = 0;
     size_t t0_count_in_bar = 0;  // T0 数量计数器
-    const size_t MAX_T0_PER_BAR = 100;  // T0 数量上限（约 100ms 一次提交）
+    const size_t MAX_T0_PER_BAR = 100;  // T0 数量上限
     std::vector<returnData> returnDataPerRing(pRings->size());
     if(usedSize>ringSize){
     std::cerr << "Error: usedSize > ringSize, usedSize: " << usedSize

@@ -26,6 +26,7 @@ struct ParsedData {
     uint64_t PID;          ///< 包ID (Packet ID)
     uint16_t SID;          ///< 序列ID (Sequence ID)
     uint8_t  FEB_ID;       ///< 前端板ID (Front End Board ID)
+    uint8_t  TPX4_ID;      ///< TPX4芯片编号 (0~3)
 
     // --- 解析字段 ---
     bool      Top;         ///< 顶部标志

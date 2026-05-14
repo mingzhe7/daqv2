@@ -3,6 +3,7 @@
 #include <stdexcept> // 用于 std::invalid_argument
 #include <chrono>    // 用于 std::chrono::milliseconds
 #include <atomic>
+#include <cmath>     // 用于 sin()
 
 // -----------------------------------------------------------------------------
 // Diagnostics for dataRing backpressure/fullness without touching base classes.
@@ -33,14 +34,16 @@ std::atomic<uint64_t> monitor_daq_dataRing_last_write_null_ns[kDiagMaxRings];
 DMAClient::DMAClient(std::vector<dataRing*>* pRings)
     : pRs(pRings), runCtrl(false), mmap_ch(0), m_handle(nullptr), pDma(nullptr),
       simulationEnabled(false), simPidCounter(0), simSidPerRing(),
-      simRingsCompletedForPid(0), simPacketIntervalUs(0), simPacketSizeKB(32) {  // 默认无延迟，包大小32KB
+      simPidPerRing(), simRingsCompletedForPid(0),
+      simPacketIntervalUs(1000), simPacketSizeKB(32) {  // 1ms 间隔，32KB 包
     printf("Creating DMAClient...\n");
     if (!pRs) {
         throw std::invalid_argument("pRings cannot be null");
     }
 
-    // 初始化每个 ring 的 SID 计数器
+    // 初始化每个 ring 的独立 PID/SID 计数器
     simSidPerRing.assign(pRs->size(), 0);
+    simPidPerRing.assign(pRs->size(), 0);
 
     printf("DMAClient created successfully.\n");
 }
@@ -66,8 +69,10 @@ void DMAClient::setSimulationEnabled(bool enabled) {
         simRingsCompletedForPid = 0;
         if (pRs) {
             simSidPerRing.assign(pRs->size(), 0);
+            simPidPerRing.assign(pRs->size(), 0);
         } else {
             simSidPerRing.clear();
+            simPidPerRing.clear();
         }
     }
 }
@@ -90,115 +95,227 @@ uint32_t DMAClient::getSimulationPacketSizeKB() const {
     return simPacketSizeKB.load(std::memory_order_relaxed);
 }
 
+// ============================================================================
+// TPX4 反向编码：从目标 (Col, Row, ToT, ToA) 构造 parse64bit 可正确解析的 64 位数据
+// ============================================================================
+
+/**
+ * @brief 简单快速伪随机数生成器 (xorshift32)
+ *
+ * 用于在模拟中生成确定性随机坐标，避免使用 rand() 的锁和不可复现性。
+ */
+static uint32_t xorshift32(uint32_t& state) {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+}
+
+/**
+ * @brief 将目标像素坐标 (Col, Row) 和物理量 (ToT, ToA) 反向编码为 TPX4 64位数据
+ *
+ * 这是 eventBuilder_kernel_warp_opt.cu 中 parse64bit() 的严格逆运算。
+ * 编码后的 64 位数据经过 GPU 事件构建内核解析后，
+ * 能够还原出完全一致的 Col/Row/ToT/ToA 值。
+ *
+ * 坐标转换逻辑（parse64bit 正向）：
+ *   if (Top==0): Eoc=EoC, Sp=SPGroup, Pix=Pixel
+ *   if (Top==1): Eoc=223-EoC, Sp=15-SPGroup, Pix=31-Pixel
+ *   Col = 2*Eoc + (Pix%8)/4
+ *   Row = Pix%4 + (Pix/8)*4 + Sp*16 + Top*256
+ *
+ * 反向推导：
+ *   Top      = (Row >= 256) ? 1 : 0
+ *   effRow   = Row % 256
+ *   Eoc_eff  = Col / 2
+ *   Sp_eff   = effRow / 16
+ *   pixContrib = effRow % 16
+ *   highPart = pixContrib / 4      （对应 Pix/8）
+ *   lowPart  = pixContrib % 4      （对应 Pix%4）
+ *   colParity = Col % 2            （对应 (Pix%8)/4）
+ *   Pix_eff  = highPart*8 + lowPart + colParity*4
+ *
+ *   if (Top==0): EoC=Eoc_eff, SPGroup=Sp_eff, Pixel=Pix_eff
+ *   if (Top==1): EoC=223-Eoc_eff, SPGroup=15-Sp_eff, Pixel=31-Pix_eff
+ *
+ * @param col  目标列坐标 [0, 447]
+ * @param row  目标行坐标 [0, 511]
+ * @param tot  脉冲宽度 [0, 2047] (11 位)
+ * @param toa  到达时间 [0, 65535] (16 位)
+ * @return 编码后的 TPX4 64 位数据字
+ */
+static uint64_t encodeTPX4Word(int col, int row, uint16_t tot, uint16_t toa) {
+    int top = (row >= 256) ? 1 : 0;
+    int effRow = row % 256;
+
+    int eoc_eff  = col / 2;
+    int sp_eff   = effRow / 16;
+    int pixContrib = effRow % 16;
+    int highPart = pixContrib / 4;
+    int lowPart  = pixContrib % 4;
+    int colParity = col % 2;
+    int pix_eff  = highPart * 8 + lowPart + colParity * 4;
+
+    int eoc, spgroup, pixel;
+    if (top == 0) {
+        eoc     = eoc_eff;
+        spgroup = sp_eff;
+        pixel   = pix_eff;
+    } else {
+        eoc     = 223 - eoc_eff;
+        spgroup = 15  - sp_eff;
+        pixel   = 31  - pix_eff;
+    }
+
+    uint64_t data = 0;
+    data |= (static_cast<uint64_t>(top)     & 0x1)    << 63;
+    data |= (static_cast<uint64_t>(eoc)     & 0xFF)   << 55;
+    data |= (static_cast<uint64_t>(spgroup) & 0xF)    << 51;
+    // SPixel 置 0，不影响 Col/Row 计算
+    data |= (static_cast<uint64_t>(pixel)   & 0x1F)   << 46;
+    data |= (static_cast<uint64_t>(toa)     & 0xFFFF) << 30;
+    // ufToA_start, ufToA_stop, fToA_rise, fToA_fall 置 0
+    data |= (static_cast<uint64_t>(tot)     & 0x7FF)  << 1;
+    // Pileup = 0
+
+    return data;
+}
+
+// ============================================================================
+// 条纹模式数据生成
+// ============================================================================
+
+/**
+ * @brief 生成水平条纹模式的模拟数据包
+ *
+ * 条纹规则（以单芯片 512×450 为例）：
+ *   - 条纹宽度 STRIPE_WIDTH = 32 行
+ *   - 偶数条纹（0, 2, 4...）：密集区域，每个数据字随机落在该条纹行内
+ *   - 奇数条纹（1, 3, 5...）：空白区域，不生成命中
+ *   - Col 在 [0, CHIP_COLS) 内均匀分布
+ *   - ToT 随条纹 Row 呈正弦调制，产生亮度渐变效果
+ *   - ToA 设为固定值，保证 TOF 计算可预测
+ *
+ * 最终热力图效果：清晰的水平亮/暗交替条纹带，
+ * 亮带内部有从上到下的正弦亮度渐变。
+ */
 uint32_t DMAClient::generateSimulationPacket(int ringIndex, uint8_t *buffer,
                                              uint32_t maxBytes) {
     if (!buffer || maxBytes < 56) {
         return 0;
     }
 
-    // 与 dataPacker 中保持一致的魔数定义
-    const uint64_t TPX4_DATA_HEADER = 0xa0a0a0a0b0b0b0b0ULL;   // 普通数据段
-    const uint64_t TPX4_LAST_HEADER = 0xc0c0c0c0d0d0d0d0ULL;  // 每个 T0 最后一个小包
-    const uint64_t PACKET_END_MAGIC = 0xe0e0e0e0f0f0f0f0ULL;  // 包尾
-    // 每个 T0(对应一个 PID) 在每个通道上拆成的包数
-    // 简化模拟：每个 ring 每个 PID 只生成 4 个小包
-    // SID 从 1 开始，最后一个包的 SID = 包总数
+    const uint64_t TPX4_DATA_HEADER = 0xa0a0a0a0b0b0b0b0ULL;
+    const uint64_t TPX4_LAST_HEADER = 0xc0c0c0c0d0d0d0d0ULL;
+    const uint64_t PACKET_END_MAGIC = 0xe0e0e0e0f0f0f0f0ULL;
     const uint16_t PACKETS_PER_PID_PER_RING = 4;
-    // 从配置获取包大小（KB），转换为64bit words数量
-    // 包大小(KB) * 1024 / 8 = 64bit words数量
-    // 需要减去头部56字节(7个64bit words)
+
     uint32_t packetSizeKB = simPacketSizeKB.load(std::memory_order_relaxed);
-    const uint64_t DATA_WORDS_PER_PACKET = (packetSizeKB * 1024 / 8) - 7; // TPX4 data 中的 64bit 数量
+    const uint64_t DATA_WORDS_PER_PACKET = (packetSizeKB * 1024 / 8) - 7;
 
-    std::lock_guard<std::mutex> lock(simMutex);
+    // 条纹参数
+    const int CHIP_ROWS = 512;
+    const int CHIP_COLS = 448;   // EoC 0~223 → Col 0~447
+    const int STRIPE_WIDTH = 32; // 每条纹宽 32 行
+    const int NUM_STRIPES = CHIP_ROWS / STRIPE_WIDTH; // 16 条
 
+    // 每个 ring 独立管理 PID/SID，无需全局锁，避免 PID 不同步
     if (ringIndex < 0 || !pRs || static_cast<size_t>(ringIndex) >= pRs->size()) {
         return 0;
     }
-    if (simSidPerRing.size() != pRs->size()) {
-        simSidPerRing.assign(pRs->size(), 1); // 从 1 开始
+    if (simPidPerRing.size() != pRs->size()) {
+        simPidPerRing.assign(pRs->size(), 0);
+        simSidPerRing.assign(pRs->size(), 1);
     }
 
     uint16_t sid = simSidPerRing[ringIndex];
     if (sid > PACKETS_PER_PID_PER_RING) {
-        // 避免越界，强制回到 1
         sid = 1;
         simSidPerRing[ringIndex] = 1;
     }
 
     bool isLastPacketForThisRing = (sid == PACKETS_PER_PID_PER_RING);
-
     uint64_t header = isLastPacketForThisRing ? TPX4_LAST_HEADER
                                               : TPX4_DATA_HEADER;
 
-    // 使用 simPidCounter 作为 T0/PID 的基准
-    uint64_t pid = simPidCounter;
-
-    // 简单构造一个单调递增的 T0 / T0_sync，确保每个 PID 对应一个 T0
+    uint64_t pid = simPidPerRing[ringIndex];
     uint64_t t0 = pid * 1000 + static_cast<uint64_t>(ringIndex);
     uint64_t t0_sync = t0 + 100;
 
-    // 构造 PID+SID+FEB ID+TPX4 ID 的 64bit 字
-    // 高 48 位: PID
-    // 中间 9 位: SID (从 0 开始)
-    // 低 5 位: FEB ID
-    // 低 2 位: TPX4 ID
-    uint64_t febId = static_cast<uint64_t>(ringIndex & 0x1F); // 简单使用 ringIndex
-    uint64_t tpx4Id = 0;                                      // 固定为 0
+    uint64_t febId  = static_cast<uint64_t>(ringIndex & 0x1F);
+
+    // 一个 DMA 通道对应一个 TPX4 芯片，与真实硬件一致
+    uint64_t tpx4Id = static_cast<uint64_t>(ringIndex % 4);
 
     uint64_t pidSidFebWord = 0;
-    pidSidFebWord |= (pid & ((1ULL << 48) - 1)) << 16;             // PID
-    pidSidFebWord |= (static_cast<uint64_t>(sid) & 0x1FF) << 7;    // SID
-    pidSidFebWord |= (febId & 0x1FULL) << 2;                       // FEB ID
-    pidSidFebWord |= (tpx4Id & 0x3ULL);                            // TPX4 ID
+    pidSidFebWord |= (pid & ((1ULL << 48) - 1)) << 16;
+    pidSidFebWord |= (static_cast<uint64_t>(sid) & 0x1FF) << 7;
+    pidSidFebWord |= (febId & 0x1FULL) << 2;
+    pidSidFebWord |= (tpx4Id & 0x3ULL);
 
-    uint64_t sizeField = DATA_WORDS_PER_PACKET; // 多少个 64bit TPX4 数据
+    uint64_t sizeField = DATA_WORDS_PER_PACKET;
 
-    uint32_t packetBytes = 56 +
-                           static_cast<uint32_t>(DATA_WORDS_PER_PACKET * 8);
+    uint32_t packetBytes = 56 + static_cast<uint32_t>(DATA_WORDS_PER_PACKET * 8);
     if (packetBytes > maxBytes) {
         return 0;
     }
 
     uint8_t *ptr = buffer;
-
     auto write_u64 = [&ptr](uint64_t v) {
         *reinterpret_cast<uint64_t *>(ptr) = v;
         ptr += sizeof(uint64_t);
     };
 
-    // 包头部分: head / T0 / T0_sync / PID+SID+FEB+TPX4ID / size
+    // 包头
     write_u64(header);
     write_u64(t0);
     write_u64(t0_sync);
     write_u64(pidSidFebWord);
     write_u64(sizeField);
 
-    // TPX4 data: 这里用简单的递增模式填充，占位即可
+    // 用 pid + ringIndex + sid + tpx4Id 作为 PRNG 种子
+    uint32_t rng = static_cast<uint32_t>(pid * 7919 + ringIndex * 104729 + sid * 31 + tpx4Id * 65537);
+    if (rng == 0) rng = 1;
+
+    // ToA 固定值，方便 TOF 验证
+    const uint16_t fixedToA = 5000;
+
+    // 生成条纹模式的 TPX4 数据字
+    // 每个数据字的 Col/Row 都是芯片内局部坐标 [0,448) × [0,512)
+    // 聚合 kernel 会根据包头的 TPX4_ID 自动加上芯片偏移拼成全局图像
     for (uint64_t i = 0; i < DATA_WORDS_PER_PACKET; ++i) {
-        uint64_t value = (pid << 32) | (static_cast<uint64_t>(sid) << 16) |
-                         (static_cast<uint64_t>(ringIndex) & 0xFFFF);
-        value ^= i; // 略微变化，避免所有字完全相同
-        write_u64(value);
+        uint32_t r1 = xorshift32(rng);
+        uint32_t r2 = xorshift32(rng);
+
+        // 选择一个偶数条纹索引 (0, 2, 4, ..., 14)
+        int stripeIdx = (r1 % (NUM_STRIPES / 2)) * 2;
+        int stripeBase = stripeIdx * STRIPE_WIDTH;
+
+        // 行：在条纹内均匀分布
+        int row = stripeBase + static_cast<int>(r2 % STRIPE_WIDTH);
+
+        // 列：均匀分布
+        uint32_t r3 = xorshift32(rng);
+        int col = static_cast<int>(r3 % CHIP_COLS);
+
+        // ToT：正弦调制，让条纹有亮度渐变
+        double phase = M_PI * static_cast<double>(row - stripeBase) / STRIPE_WIDTH;
+        uint16_t tot = static_cast<uint16_t>(200 + 1800 * std::sin(phase));
+
+        write_u64(encodeTPX4Word(col, row, tot, fixedToA));
     }
 
-    // 校验和：当前解析链路未使用，先写 0 占位
+    // 校验和（未使用）
     write_u64(0);
-
-    // 包尾魔数
+    // 包尾
     write_u64(PACKET_END_MAGIC);
 
-    // 更新模拟状态
+    // 更新该 ring 的模拟状态（独立于其他 ring）
     simSidPerRing[ringIndex] = sid + 1;
     if (isLastPacketForThisRing) {
-        // 该 ring 已完成当前 PID 的最后一个小包
-        ++simRingsCompletedForPid;
-        if (simRingsCompletedForPid >= pRs->size()) {
-            // 所有 ring 都完成了当前 PID，对应一个 T0 结束
-            simRingsCompletedForPid = 0;
-            ++simPidCounter;
-            std::fill(simSidPerRing.begin(), simSidPerRing.end(), 1); // 重置为 1
-        }
+        // 该 ring 完成了当前 PID 的所有包，推进到下一个 PID
+        ++simPidPerRing[ringIndex];
+        simSidPerRing[ringIndex] = 1;
     }
 
     return packetBytes;
