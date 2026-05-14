@@ -1,0 +1,8 @@
+{
+  "dataSource": "dma",
+  "udp": {
+    "recvBufBytes": 16777216,
+    "maxDatagramBytes": 9000,
+    "timeoutMs": 1000
+  }
+}
