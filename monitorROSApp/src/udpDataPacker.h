@@ -18,7 +18,7 @@
 class udpDataPacker : public dataPackerBase {
 public:
     udpDataPacker(std::vector<dataRing*>* pRings, cudaRing1D* pR1);
-    ~udpDataPacker() override;
+    ~udpDataPacker();
 
     int init() override;
     int release() override;
