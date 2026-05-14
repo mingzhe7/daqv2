@@ -130,6 +130,7 @@ monitorROS_SRCS += DMAClient.cpp
 monitorROS_SRCS += DmaControl.cpp
 monitorROS_SRCS += cmdPacker.cpp
 monitorROS_SRCS += UdpSocket.cpp
+monitorROS_SRCS += UDPClient.cpp
 monitorROS_SRCS += DataDispatcher.cpp
 monitorROS_SRCS += HeatmapController.cpp
 monitorROS_SRCS += HeatmapConfigHandler.cpp
