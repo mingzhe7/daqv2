@@ -13,6 +13,7 @@
 //#include "tcpClient.h"
 #include "cudaRing1D.h"
 #include "DMAClient.h"
+#include "UDPClient.h"
 #include "cudaRingPD.h"
 #include "eventBuild.h"
 #include "rbcpConfig.h"
@@ -99,6 +100,8 @@ class rosMonitor : public rosDevice {
         cudaRingPD *pRP1;
         eventBuild *pBuild;
         DMAClient *pDma;
+        UDPClient *pUdp = nullptr;
+        std::string dataSource = "dma";   // "dma" 或 "udp"，从 baseconfig.json 读
         rbcpConfig *pRbcp;
         bool isConfigured;
         GuiManager* pGui;

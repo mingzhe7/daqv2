@@ -10,6 +10,10 @@
 #include "rosMonitor.h"
 #include "rbcpConfig.h"
 #include "dataPacker.h"
+#include "rapidjson/document.h"
+#include "rapidjson/filereadstream.h"
+#include "udpDataPacker.h"
+#include "UDPClient.h"
 #include "eventBuild.h"
 #include "monitorCommon.h"
 #include "common.h"
@@ -46,6 +50,44 @@ std::string getConfigBasePath() {
 
 std::string getConfigFilePath(const std::string& filename) {
     return joinPath(getConfigBasePath(), filename);
+}
+
+// 从 baseconfig.json 读 dataSource 与 udp 子节；任何错误一律回落到 DMA 模式。
+static void readBaseConfig(std::string& dataSource, UDPClientConfig& udpCfg) {
+    dataSource = "dma";  // 默认值
+    udpCfg = UDPClientConfig{};
+
+    std::string path = getConfigFilePath("baseconfig.json");
+    FILE* fp = std::fopen(path.c_str(), "rb");
+    if (!fp) {
+        std::cerr << "[readBaseConfig] cannot open " << path
+                  << ", defaulting to dma" << std::endl;
+        return;
+    }
+    char readBuf[4096];
+    rapidjson::FileReadStream is(fp, readBuf, sizeof(readBuf));
+    rapidjson::Document doc;
+    doc.ParseStream(is);
+    std::fclose(fp);
+
+    if (doc.HasParseError() || !doc.IsObject()) {
+        std::cerr << "[readBaseConfig] parse error, defaulting to dma" << std::endl;
+        return;
+    }
+    if (doc.HasMember("dataSource") && doc["dataSource"].IsString()) {
+        dataSource = doc["dataSource"].GetString();
+    }
+    if (doc.HasMember("udp") && doc["udp"].IsObject()) {
+        const auto& u = doc["udp"];
+        if (u.HasMember("recvBufBytes") && u["recvBufBytes"].IsUint())
+            udpCfg.recvBufBytes = u["recvBufBytes"].GetUint();
+        if (u.HasMember("maxDatagramBytes") && u["maxDatagramBytes"].IsUint())
+            udpCfg.maxDatagramBytes = u["maxDatagramBytes"].GetUint();
+        if (u.HasMember("timeoutMs") && u["timeoutMs"].IsUint())
+            udpCfg.timeoutMs = u["timeoutMs"].GetUint();
+    }
+    std::cout << "[readBaseConfig] dataSource=" << dataSource
+              << " udp.timeoutMs=" << udpCfg.timeoutMs << std::endl;
 }
 
 } // namespace
@@ -128,25 +170,45 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
     unsigned int length =pRP1->getBarLength();
     std::cout << "ParsedData bar length: " << length << std::endl;
 
-    ringNum = 4;
-    pRing = new std::vector<dataRing*>(ringNum);
-    for(int i=0; i<ringNum; i++) {
-        (*pRing)[i] = new dataRing();
+    // === 读 baseconfig.json，决定数据源 ===
+    UDPClientConfig udpCfg;
+    readBaseConfig(this->dataSource, udpCfg);
+
+    if (dataSource == "udp") {
+        ringNum = 1;
+        pRing = new std::vector<dataRing*>(ringNum);
+        (*pRing)[0] = new dataRing();
+    } else {
+        ringNum = 4;
+        pRing = new std::vector<dataRing*>(ringNum);
+        for (int i = 0; i < ringNum; i++) {
+            (*pRing)[i] = new dataRing();
+        }
     }
-    cout << "create rosMonitor." << endl;
-    if(rs != NULL)
-        ringSize = rs;
-    else
-        ringSize = size0;
-    isRing = ((ringSize[0]<=0) ? false : true);
-    pGui = nullptr; // GUI stripped
-    printf("create rosMonitor. DMA.\n");
-    pDma = (DMAClient*)new DMAClient(pRing);
-    printf("create rosMonitor. rbcp.\n");
-    //pTCP = new tcpClient(pRing[0], pPointer[0]);0
-    pRbcp = (rbcpConfig*) new rbcpConfig();
-    printf("create rosMonitor. dataPacker.\n");
-    pPacker = (dataPacker*) new dataPacker(pRing, pR1D1 );
+    cout << "create rosMonitor. ringNum=" << ringNum
+         << " dataSource=" << dataSource << endl;
+    if (rs != NULL) ringSize = rs;
+    else            ringSize = size0;
+    isRing = ((ringSize[0] <= 0) ? false : true);
+    pGui = nullptr;
+
+    if (dataSource == "udp") {
+        printf("create rosMonitor. rbcp.\n");
+        pRbcp = (rbcpConfig*) new rbcpConfig();
+        printf("create rosMonitor. UDPClient.\n");
+        pUdp  = new UDPClient(pRing, pRbcp, udpCfg);
+        printf("create rosMonitor. udpDataPacker.\n");
+        pPacker = (dataPackerBase*) new udpDataPacker(pRing, pR1D1);
+        // pDma 保持 nullptr
+    } else {
+        printf("create rosMonitor. DMA.\n");
+        pDma  = (DMAClient*)  new DMAClient(pRing);
+        printf("create rosMonitor. rbcp.\n");
+        //pTCP = new tcpClient(pRing[0], pPointer[0]);0
+        pRbcp = (rbcpConfig*) new rbcpConfig();
+        printf("create rosMonitor. dataPacker.\n");
+        pPacker = (dataPackerBase*) new dataPacker(pRing, pR1D1);
+    }
     printf("create rosMonitor. eventBuild.\n");
     printf("create rosMonitor. StreamPool and eventBuild.\n");
     pBuild = (eventBuild*) new eventBuild(pR1D1, pRP1, pGui);
@@ -195,7 +257,8 @@ rosMonitor::~rosMonitor() {
     //delete pBuilder;
 
 
-    delete pDma;
+    delete pDma;       // pDma 可能为 nullptr，delete nullptr 是安全的
+    delete pUdp;       // 同上
     delete pRing;
     delete pR1D1;
     delete pRP1;
