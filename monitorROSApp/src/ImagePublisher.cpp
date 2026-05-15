@@ -62,7 +62,7 @@ void ImagePublisher::setModeSelectionCallback(std::function<void(int)> cb) {
     m_modeSelectionCallback = cb;
 }
 
-void ImagePublisher::updateHeatmap(const std::vector<double>& data, const std::vector<int>& dims) {
+void ImagePublisher::updateHeatmap(const std::vector<int>& data, const std::vector<int>& dims) {
     std::cout << "[DEBUG updateHeatmap] 进入函数, 数据大小=" << data.size()
               << ", 维度数=" << dims.size() << std::endl;
 
@@ -86,7 +86,7 @@ void ImagePublisher::updateHeatmap(const std::vector<double>& data, const std::v
         std::cout << "[DEBUG updateHeatmap] 调用beginGroupPut()" << std::endl;
 
         PVUnionPtr valueUnion = ntArray->getValue();
-        PVDoubleArrayPtr doubleArray;
+        PVIntArrayPtr intArray;
 
         if (valueUnion) {
             // 检查Union的选择状态
@@ -94,42 +94,40 @@ void ImagePublisher::updateHeatmap(const std::vector<double>& data, const std::v
             std::cout << "[DEBUG updateHeatmap] valueUnion selectedIndex=" << selectedIndex << std::endl;
 
             if (selectedIndex == epics::pvData::PVUnion::UNDEFINED_INDEX) {
-                // Union未初始化，需要先选择类型
+                // Union未初始化，先选 intValue 分支
                 std::cout << "[DEBUG updateHeatmap] Union未初始化，使用select()方法" << std::endl;
-                // 使用select方法而不是直接set，这会创建并选择正确的类型
-                valueUnion->select<PVDoubleArray>("doubleValue");
-                doubleArray = valueUnion->get<PVDoubleArray>();
-                std::cout << "[DEBUG updateHeatmap] 通过select()创建doubleArray" << std::endl;
+                valueUnion->select<PVIntArray>("intValue");
+                intArray = valueUnion->get<PVIntArray>();
+                std::cout << "[DEBUG updateHeatmap] 通过select()创建intArray" << std::endl;
             } else {
                 // Union已经有选择，直接获取
-                doubleArray = valueUnion->get<PVDoubleArray>();
-                if (!doubleArray) {
-                    std::cout << "[DEBUG updateHeatmap] Union已选择但不是doubleArray，重新选择" << std::endl;
-                    valueUnion->select<PVDoubleArray>("doubleValue");
-                    doubleArray = valueUnion->get<PVDoubleArray>();
+                intArray = valueUnion->get<PVIntArray>();
+                if (!intArray) {
+                    std::cout << "[DEBUG updateHeatmap] Union已选择但不是intArray，重新选择" << std::endl;
+                    valueUnion->select<PVIntArray>("intValue");
+                    intArray = valueUnion->get<PVIntArray>();
                 }
             }
         }
 
-        if (!doubleArray) {
-            std::cerr << "[DEBUG updateHeatmap] 错误: 无法获取或创建doubleArray!" << std::endl;
+        if (!intArray) {
+            std::cerr << "[DEBUG updateHeatmap] 错误: 无法获取或创建intArray!" << std::endl;
             this->endGroupPut();
             this->unlock();
             return;
         }
 
-        // 填充数据到doubleArray
+        // 填充数据到 intArray
         if (data.empty()) {
-            doubleArray->setLength(0);
-            std::cout << "[DEBUG updateHeatmap] 设置doubleArray长度为0 (空数据)" << std::endl;
+            intArray->setLength(0);
+            std::cout << "[DEBUG updateHeatmap] 设置intArray长度为0 (空数据)" << std::endl;
         } else {
-            shared_vector<double> buffer(data.size());
+            shared_vector<int32_t> buffer(data.size());
             std::copy(data.begin(), data.end(), buffer.begin());
-            const shared_vector<const double> frozen(freeze(buffer));
-            doubleArray->replace(frozen);
-            std::cout << "[DEBUG updateHeatmap] 填充doubleArray, 大小=" << data.size() << std::endl;
+            const shared_vector<const int32_t> frozen(freeze(buffer));
+            intArray->replace(frozen);
+            std::cout << "[DEBUG updateHeatmap] 填充intArray, 大小=" << data.size() << std::endl;
 
-            // 打印前几个数据点用于调试
             if (data.size() > 0) {
                 std::cout << "[DEBUG updateHeatmap] 数据前5个值: ";
                 for (size_t i = 0; i < std::min(size_t(5), data.size()); ++i) {
@@ -141,7 +139,7 @@ void ImagePublisher::updateHeatmap(const std::vector<double>& data, const std::v
 
         auto uncompressedSize = ntArray->getUncompressedDataSize();
         auto compressedSize = ntArray->getCompressedDataSize();
-        std::int64_t bytes = static_cast<std::int64_t>(data.size() * sizeof(double));
+        std::int64_t bytes = static_cast<std::int64_t>(data.size() * sizeof(int32_t));
         if (uncompressedSize) uncompressedSize->put(bytes);
         if (compressedSize) compressedSize->put(bytes);
 

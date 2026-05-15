@@ -92,7 +92,7 @@ public:
                                 cudaStream_t stream, cudaEvent_t completion_event);
 
     CudaResult resetHistogram();
-    CudaResult getHistogramData(std::vector<double>& cpu_data, std::vector<int>& dims);
+    CudaResult getHistogramData(std::vector<int>& cpu_data, std::vector<int>& dims);
 
     // Unified Memory binding helpers (AGX Orin)
     CudaResult attachInternalToStream(cudaStream_t stream, unsigned int mode = cudaMemAttachSingle);

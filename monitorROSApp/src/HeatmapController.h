@@ -11,6 +11,18 @@
 #include <memory>
 
 /**
+ * 直方图累加策略：
+ *   PER_PUBLISH —— 每次 publish 完成后清零 hist，发出去的是"两次 publish 之间窗口图"
+ *                  （连续高速数据流场景默认值，保留原始行为）
+ *   CONTINUOUS —— 不自动清零，长期累加；用户主动 reset() 仍可清零
+ *                  （脉冲/低频/触发式实验场景，希望看历史累积图）
+ */
+enum class AccumulationMode {
+    PER_PUBLISH,
+    CONTINUOUS,
+};
+
+/**
  * @class HeatmapController
  * @brief 协调热力图数据处理的核心业务逻辑类。
  *
@@ -41,6 +53,8 @@ public:
     void stopAcquisition();
     void setMode(VisualizationMode mode);
     void setFields(const std::string& x_field, const std::string& y_field, const std::string& z_field);
+    void setAccumulationMode(AccumulationMode mode);
+    AccumulationMode getAccumulationMode() const { return m_accumulation_mode; }
     void reset();
 
     // --- 数据处理接口 (供 DataDispatcher 调用) ---
@@ -66,7 +80,8 @@ private:
     FieldMapper field_mapper_;
     
     bool m_is_running; // 控制采集是否正在运行
-    
+    AccumulationMode m_accumulation_mode = AccumulationMode::PER_PUBLISH;
+
     // 模式与字段状态
     VisualizationMode current_mode_;
     FieldID current_x_field_;

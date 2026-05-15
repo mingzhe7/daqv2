@@ -259,7 +259,7 @@ CudaResult heatmapProcessor::resetHistogramUnlocked() {
 /**
  * @brief [缺失的函数实现] 从GPU获取计算完成的直方图数据
  */
-CudaResult heatmapProcessor::getHistogramData(std::vector<double>& cpu_data, std::vector<int>& out_dims) {
+CudaResult heatmapProcessor::getHistogramData(std::vector<int>& cpu_data, std::vector<int>& out_dims) {
     // 不使用 processing_mutex_ 锁，避免与 processDataAsync 产生锁竞争
     // 调用者已经通过 cudaEventSynchronize 确保了当前 job 的 GPU 写入完成
     if (!initialized_) return CudaResult::ERROR_NOT_INITIALIZED;
@@ -270,23 +270,20 @@ CudaResult heatmapProcessor::getHistogramData(std::vector<double>& cpu_data, std
     switch (current_mode_) {
         case VisualizationMode::D1: {
             size_t size = dims_.bins_1d;
-            cpu_data.resize(size);
-            for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_1d_[i]);
+            cpu_data.assign(d_histogram_1d_, d_histogram_1d_ + size);
             out_dims = {dims_.bins_1d};
             break;
         }
         case VisualizationMode::D2: {
             size_t size = (size_t)dims_.rows_2d * dims_.cols_2d;
-            cpu_data.resize(size);
-            for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_2d_[i]);
+            cpu_data.assign(d_histogram_2d_, d_histogram_2d_ + size);
             // NTNDArray 约定: dim[0]=x(cols, 最快变化), dim[1]=y(rows, 慢变化)
             out_dims = {dims_.cols_2d, dims_.rows_2d};
             break;
         }
         case VisualizationMode::D3: {
             size_t size = (size_t)dims_.rows_3d * dims_.cols_3d * dims_.depth_3d;
-            cpu_data.resize(size);
-            for (size_t i = 0; i < size; ++i) cpu_data[i] = static_cast<double>(d_histogram_3d_[i]);
+            cpu_data.assign(d_histogram_3d_, d_histogram_3d_ + size);
             out_dims = {dims_.depth_3d, dims_.rows_3d, dims_.cols_3d};
             break;
         }

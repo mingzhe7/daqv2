@@ -267,6 +267,7 @@ void registerDaqApplication(const char* prefix)
         std::cout << "      ✓ HeatmapController created." << std::endl;
 
         // 从 config.json 读取 Aggregator 开关：hashtable（默认）/ direct
+        // 顺带读取 AccumulationMode：per_publish（默认）/ continuous
         {
             std::string config_path = pRosMonitor->getConfigPath();
             std::ifstream ifs(config_path.c_str());
@@ -276,17 +277,28 @@ void registerDaqApplication(const char* prefix)
                 ifs.close();
                 rapidjson::Document doc;
                 doc.Parse(json_content.c_str());
-                if (!doc.HasParseError() && doc.IsObject() && doc.HasMember("Aggregator")
-                    && doc["Aggregator"].IsString()) {
-                    std::string agg = doc["Aggregator"].GetString();
-                    auto hp = heatmapProcessor::getInstance();
-                    if (hp) {
-                        if (agg == "direct") {
-                            hp->setAggregatorType(AggregatorType::DIRECT);
-                        } else {
-                            hp->setAggregatorType(AggregatorType::HASHTABLE);
+                if (!doc.HasParseError() && doc.IsObject()) {
+                    if (doc.HasMember("Aggregator") && doc["Aggregator"].IsString()) {
+                        std::string agg = doc["Aggregator"].GetString();
+                        auto hp = heatmapProcessor::getInstance();
+                        if (hp) {
+                            if (agg == "direct") {
+                                hp->setAggregatorType(AggregatorType::DIRECT);
+                            } else {
+                                hp->setAggregatorType(AggregatorType::HASHTABLE);
+                            }
+                            std::cout << "      ✓ Aggregator 设置: " << agg << std::endl;
                         }
-                        std::cout << "      ✓ Aggregator 设置: " << agg << std::endl;
+                    }
+                    if (doc.HasMember("AccumulationMode") && doc["AccumulationMode"].IsString()) {
+                        std::string am = doc["AccumulationMode"].GetString();
+                        if (am == "continuous") {
+                            g_pHeatmapController->setAccumulationMode(AccumulationMode::CONTINUOUS);
+                            std::cout << "      ✓ AccumulationMode: continuous（长期累加，不自动清零）" << std::endl;
+                        } else {
+                            g_pHeatmapController->setAccumulationMode(AccumulationMode::PER_PUBLISH);
+                            std::cout << "      ✓ AccumulationMode: per_publish（每次发布后清零）" << std::endl;
+                        }
                     }
                 }
             }

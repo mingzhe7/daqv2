@@ -101,7 +101,7 @@ class rosMonitor : public rosDevice {
         eventBuild *pBuild;
         DMAClient *pDma;
         UDPClient *pUdp = nullptr;
-        std::string dataSource = "dma";   // "dma" 或 "udp"，从 baseconfig.json 读
+        std::string dataSource = "dma";   // "dma" 或 "udp"，从 config.json 读
         rbcpConfig *pRbcp;
         bool isConfigured;
         GuiManager* pGui;

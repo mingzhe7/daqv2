@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <sstream>
 #include <iomanip>
+#include <unistd.h>
+#include <limits.h>
 using namespace std;
 
 namespace {
@@ -52,12 +54,12 @@ std::string getConfigFilePath(const std::string& filename) {
     return joinPath(getConfigBasePath(), filename);
 }
 
-// 从 baseconfig.json 读 dataSource 与 udp 子节；任何错误一律回落到 DMA 模式。
-static void readBaseConfig(std::string& dataSource, UDPClientConfig& udpCfg) {
+// 从 iocSh 传入的 config.json 读 dataSource 与 udp 子节；任何错误一律回落到 DMA 模式。
+// 必须在构造函数早期调用，因为后续要据此创建 UDPClient / DMAClient / 对应的 dataPacker。
+static void readBaseConfig(const std::string& path, std::string& dataSource, UDPClientConfig& udpCfg) {
     dataSource = "dma";  // 默认值
     udpCfg = UDPClientConfig{};
 
-    std::string path = getConfigFilePath("baseconfig.json");
     FILE* fp = std::fopen(path.c_str(), "rb");
     if (!fp) {
         std::cerr << "[readBaseConfig] cannot open " << path
@@ -79,6 +81,12 @@ static void readBaseConfig(std::string& dataSource, UDPClientConfig& udpCfg) {
     }
     if (doc.HasMember("udp") && doc["udp"].IsObject()) {
         const auto& u = doc["udp"];
+        if (u.HasMember("targetIp") && u["targetIp"].IsString())
+            udpCfg.targetIp = u["targetIp"].GetString();
+        if (u.HasMember("targetPort") && u["targetPort"].IsUint())
+            udpCfg.targetPort = static_cast<uint16_t>(u["targetPort"].GetUint());
+        if (u.HasMember("localListenPort") && u["localListenPort"].IsUint())
+            udpCfg.localListenPort = static_cast<uint16_t>(u["localListenPort"].GetUint());
         if (u.HasMember("recvBufBytes") && u["recvBufBytes"].IsUint())
             udpCfg.recvBufBytes = u["recvBufBytes"].GetUint();
         if (u.HasMember("maxDatagramBytes") && u["maxDatagramBytes"].IsUint())
@@ -146,10 +154,25 @@ inline CommandKey stringToCommandKey(const std::string& key) {
 const int size0[4] = {1000000000, 1000000000, 1000000000, 1000000000};
 
 rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const int* qs, const int& pl) : rosDevice(n, qs, pl) {
+    // iocSh 传入的 config 路径通常是相对的（如 "config.json"），构造期 cwd 是 iocBoot/iocmonitorDAQ
+    // 但 st.cmd 在 monitorROSConfigure 之后会 cd 回 TOP，导致 ioc_registrar 之后用相对路径找不到。
+    // 因此构造时把路径转成绝对路径并存到 conf，后续解析时永远能找到。
+    if (!cf.empty() && cf[0] == '/') {
+        conf = cf;
+    } else {
+        char cwd_buf[PATH_MAX];
+        if (getcwd(cwd_buf, sizeof(cwd_buf))) {
+            conf = std::string(cwd_buf) + "/" + cf;
+        } else {
+            conf = cf;
+        }
+    }
+    std::cout << "[rosMonitor] config path = " << conf << std::endl;
+
     // 初始化回调信息
     m_pending_read_callback.callback = nullptr;
     m_pending_read_callback.user_data = nullptr;
-    
+
     size_t barRingSize = 20;       // 20个bar
     size_t barSize = 250 * 1024 * 1024;  // 每个bar 250MB（单位：元素数量，char=1字节）
     size_t auxSize = 10 * 1024 *1024;      // 辅助数据大小（根据需求调整）
@@ -170,9 +193,9 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
     unsigned int length =pRP1->getBarLength();
     std::cout << "ParsedData bar length: " << length << std::endl;
 
-    // === 读 baseconfig.json，决定数据源 ===
+    // === 读 config.json 的 dataSource / udp 段，决定数据源 ===
     UDPClientConfig udpCfg;
-    readBaseConfig(this->dataSource, udpCfg);
+    readBaseConfig(conf, this->dataSource, udpCfg);
 
     if (dataSource == "udp") {
         ringNum = 1;
@@ -195,6 +218,7 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
     if (dataSource == "udp") {
         printf("create rosMonitor. rbcp.\n");
         pRbcp = (rbcpConfig*) new rbcpConfig();
+        pRbcp->setNetworkParams(udpCfg.targetIp, udpCfg.targetPort, udpCfg.localListenPort);
         printf("create rosMonitor. UDPClient.\n");
         pUdp  = new UDPClient(pRing, pRbcp, udpCfg);
         printf("create rosMonitor. udpDataPacker.\n");
@@ -206,6 +230,7 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
         printf("create rosMonitor. rbcp.\n");
         //pTCP = new tcpClient(pRing[0], pPointer[0]);0
         pRbcp = (rbcpConfig*) new rbcpConfig();
+        pRbcp->setNetworkParams(udpCfg.targetIp, udpCfg.targetPort, udpCfg.localListenPort);
         printf("create rosMonitor. dataPacker.\n");
         pPacker = (dataPackerBase*) new dataPacker(pRing, pR1D1);
     }
@@ -239,7 +264,6 @@ rosMonitor::rosMonitor(const string& cf, const string &n, const int* rs, const i
     }
     
     isConfigured = false;
-    conf = cf;
     cout << "create rosMonitor." << cf << endl;
     //pROS = this;
 }

@@ -44,7 +44,7 @@ public:
     void setFieldSelectionCallback(std::function<void(const std::string&, const std::string&, const std::string&)> cb);
     void setModeSelectionCallback(std::function<void(int)> cb);
 
-    void updateHeatmap(const std::vector<double>& data, const std::vector<int>& dims);
+    void updateHeatmap(const std::vector<int>& data, const std::vector<int>& dims);
     void publishAvailableFields(const std::vector<std::string>& fields);
     void publishCurrentFields(const std::string& x, const std::string& y, const std::string& z);
     void publishMode(int mode);

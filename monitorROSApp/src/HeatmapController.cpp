@@ -73,6 +73,18 @@ void HeatmapController::setMode(VisualizationMode mode) {
     }
 }
 
+void HeatmapController::setAccumulationMode(AccumulationMode mode) {
+    if (m_accumulation_mode == mode) return;
+    m_accumulation_mode = mode;
+    // 切到 CONTINUOUS 时清一下 hist，避免把切换前残留的窗口数据混进累加图
+    if (mode == AccumulationMode::CONTINUOUS && m_gpu_processor) {
+        m_gpu_processor->resetHistogram();
+    }
+    std::cout << "HeatmapController: AccumulationMode = "
+              << (mode == AccumulationMode::CONTINUOUS ? "CONTINUOUS" : "PER_PUBLISH")
+              << std::endl;
+}
+
 void HeatmapController::setFields(const std::string& x_field, const std::string& y_field, const std::string& z_field) {
     std::cout << "HeatmapController: Field selection change request: X=" << x_field << ", Y=" << y_field << ", Z=" << z_field << std::endl;
     if (setVisualizationFieldsInternal(x_field, y_field, z_field)) {
@@ -141,7 +153,7 @@ void HeatmapController::publishHeatmap(cudaStream_t host_stream) {
         return;
     }
 
-    std::vector<double> heatmap_data;
+    std::vector<int> heatmap_data;
     std::vector<int> dims;
 
     std::cout << "[DEBUG publishHeatmap] 调用getHistogramData..." << std::endl;
@@ -163,8 +175,11 @@ void HeatmapController::publishHeatmap(cudaStream_t host_stream) {
         m_data_publisher->updateHeatmap(heatmap_data, dims);
         std::cout << "[DEBUG publishHeatmap] updateHeatmap完成" << std::endl;
 
-        // 标记"下一帧 aggregate 开头清零 hist"，实现 publish 间隔内的时间窗口累加
-        m_gpu_processor->markForClearNextFrame();
+        // PER_PUBLISH 模式：每次 publish 后清零，发的是窗口图
+        // CONTINUOUS 模式：跳过清零，hist 长期累加（用户主动 reset 仍可清）
+        if (m_accumulation_mode == AccumulationMode::PER_PUBLISH) {
+            m_gpu_processor->markForClearNextFrame();
+        }
     } else {
         publishError("Failed to get heatmap data from GPU.");
     }

@@ -67,6 +67,13 @@ public:
     // 暴露 socket 给 UDPClient 借用（同一物理 socket，UDP 模式下用于接收 TPX4 数据流）
     UdpSocket* getSocket() const { return pUdpSocket_.get(); }
 
+    // 网络参数（IP/端口）外部配置：必须在 init() 之前调用，否则用默认值
+    void setNetworkParams(const std::string& targetIp, uint16_t targetPort, uint16_t localListenPort) {
+        net_target_ip_         = targetIp;
+        net_target_port_       = targetPort;
+        net_local_listen_port_ = localListenPort;
+    }
+
     // 让 UDPClient 把非 TPX4 数据帧的 UDP 报文转回 rbcpConfig 的原有回调链路。
     // 保持 rosMonitor::onUdpDataReceived 处理 RBCP 响应的逻辑不变。
     void onPacketReceived(const std::vector<uint8_t>& data,
@@ -92,6 +99,11 @@ private:
     std::thread listener_thread_;
     std::atomic<bool> listening_active_{false}; // 初始化为 false
     DataReceivedCallback data_callback_;
+
+    // 网络参数（来自 config.json 的 udp 段，默认值保留向后兼容）
+    std::string net_target_ip_         = "192.168.0.3";
+    uint16_t    net_target_port_       = 6666;
+    uint16_t    net_local_listen_port_ = 8080;
 };
 
 #endif

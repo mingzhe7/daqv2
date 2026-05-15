@@ -1,7 +1,13 @@
 {
-    "DeviceIP":"10.1.36.254",
-    "DevicePort":"4670",
-    "UdpPort":4673,
+    "dataSource": "udp",
+    "udp": {
+        "targetIp": "192.168.0.3",
+        "targetPort": 6666,
+        "localListenPort": 8080,
+        "recvBufBytes": 16777216,
+        "maxDatagramBytes": 9000,
+        "timeoutMs": 1000
+    },
     "BrokerIP":"10.1.36.65",
     "RawTopic":"BL20-Monitor01-RawData",
     "EventTopic":"BL20-Monitor01-EventData",
@@ -10,6 +16,7 @@
     "MetaOn":true,
     "Simulation":true,
     "Aggregator":"direct",
+    "AccumulationMode":"continuous",
     "POSRotation":0,
     "POSPreFix":-201010001,
     "RawDataPath": ".",

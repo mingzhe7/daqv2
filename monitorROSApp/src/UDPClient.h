@@ -4,11 +4,17 @@
 #include "dataRing.h"
 #include "rbcpConfig.h"
 #include <vector>
+#include <string>
 #include <thread>
 #include <atomic>
 #include <cstdint>
 
 struct UDPClientConfig {
+    // 网络地址（DMA 模式下也用：rbcpConfig 内部通过 UdpSocket 跟电子学通命令）
+    std::string targetIp        = "192.168.0.3";    // 发命令的目标 IP（电子学）
+    uint16_t    targetPort      = 6666;             // 电子学命令端口
+    uint16_t    localListenPort = 8080;             // 本机监听端口（收数据/命令响应）
+
     uint32_t recvBufBytes     = 16 * 1024 * 1024;   // SO_RCVBUF
     uint32_t maxDatagramBytes = 9000;               // 巨型帧上限（仅作为参数留位）
     uint32_t timeoutMs        = 1000;               // recv 超时

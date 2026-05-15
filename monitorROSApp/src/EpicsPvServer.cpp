@@ -58,7 +58,7 @@ void EpicsPvServer::setModeSelectionCallback(std::function<void(int)> cb) {
     m_modeSelectionCallback = cb;
 }
 
-void EpicsPvServer::updateHeatmap(const std::vector<double>&, const std::vector<int>&) {}
+void EpicsPvServer::updateHeatmap(const std::vector<int>&, const std::vector<int>&) {}
 void EpicsPvServer::publishAvailableFields(const std::vector<std::string>&) {}
 void EpicsPvServer::publishCurrentFields(const std::string&, const std::string&, const std::string&) {}
 void EpicsPvServer::publishMode(int) {}

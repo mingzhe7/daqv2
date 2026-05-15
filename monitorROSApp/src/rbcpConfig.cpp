@@ -43,20 +43,18 @@ int rbcpConfig::set(uint16_t tpx4ID, uint8_t syncHeader, uint16_t chipID, bool r
               << ", RWFlagIsRead=" << rwFlagIsRead << std::endl;
     return 0;
 }
-int rbcpConfig::init(const std::string& param) {
-
-    
-    std::string target_ip = "192.168.0.3";
-    int target_port = 6666;
-    int local_listen_port = 8080; // 指定一个本地端口用于接收数据
-    
+int rbcpConfig::init(const std::string& /*param*/) {
+    // 网络参数取自成员变量：默认值（192.168.0.3:6666 / 本地 8080）保留向后兼容，
+    // 由 rosMonitor 在构造时通过 setNetworkParams(...) 从 config.json 的 udp 段覆盖。
+    const std::string& target_ip       = net_target_ip_;
+    int                target_port     = net_target_port_;
+    int                local_listen_port = net_local_listen_port_;
 
     try {
-        // 创建 UdpSocket 实例，同时指定目标地址和本地监听端口
         pUdpSocket_ = std::make_unique<UdpSocket>(target_ip, target_port, local_listen_port);
         if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
             std::cerr << "错误：UDP 套接字初始化失败。\n";
-            pUdpSocket_.reset(); 
+            pUdpSocket_.reset();
             return -1;
         }
         std::cout << "UdpSocket 成功初始化。\n"
