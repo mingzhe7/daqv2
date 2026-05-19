@@ -51,6 +51,21 @@ DataDispatcher::~DataDispatcher() {
 
 int DataDispatcher::start() {
     m_stopRequested = false;
+
+    // 丢弃上一轮 stop 时仍在飞行的 Job ID 状态，从干净的 0 重新派发。
+    // 不复位会出现两类问题：
+    //   1. dispatchLoop 起手算 bias = dispatchedId - commitId，若旧值有差，立即
+    //      去 sourceRing 取"过期 bar"造成爆量；
+    //   2. finalCleanupLoop 的 while(m_completedGpuJobs.count(m_commitId)) 推进
+    //      逻辑遇到旧空洞会永远卡住，导致 commit 不前进。
+    m_dispatchedId.store(0);
+    m_commitId.store(0);
+    {
+        std::lock_guard<std::mutex> lock(m_commitMutex);
+        m_completedGpuJobs.clear();
+    }
+    m_last_heatmap_publish_time = std::chrono::steady_clock::now();
+
     // 重置队列状态，清除上一轮 stop() 设置的 stopped_ 标记
     m_gpuReaperQueue.reset();
     m_finalCleanupQueue.reset();

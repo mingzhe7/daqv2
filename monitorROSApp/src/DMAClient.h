@@ -31,7 +31,7 @@ private:
   std::vector<dataRing *> *pRs;
   int DmaChannelNum = 4;
   unsigned int read_size=1000000;
-  volatile bool runCtrl;
+  std::atomic<bool> runCtrl;
   int mmap_ch;
   pXdmaHandle_t m_handle;
   DmaControl *pDma;

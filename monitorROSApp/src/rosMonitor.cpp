@@ -1028,6 +1028,15 @@ int rosMonitor::stop(void* ret, void* param[]) {
     pBuild->stop();
     //pTCP->stop();
     pPacker->stop();
+
+    // "stop=丢弃 in-flight"：所有线程已退出，清掉跨 cycle 携带的累积统计（直方图）。
+    // 注意：dataRing/cudaRing 这类 ring buffer 的内部读写指针**不要**在这里强清——
+    // 各组件 start() 时的队列 reset + DataDispatcher 计数器归零已经让流水线"逻辑上"
+    // 从 0 重新开始，ring 内的旧字节会被下一轮新数据自然覆盖。强清 ring 反而会与
+    // dataPacker 内部缓存的 packet.ptr（指向 ring 内）产生悬挂指针，触发崩溃。
+    if (pHeatmapController) {
+        pHeatmapController->reset();
+    }
     // if(topicSelect=="event" || topicSelect=="both") {
     //     pPacker->stop();
     //     //pBuilder->stop();

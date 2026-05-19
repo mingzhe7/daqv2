@@ -102,6 +102,9 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         queue_.clear();
         stopped_ = false;
+        // 唤醒一切残留在 wait/wait_and_pop 上的线程，避免上一轮 stop() 阻塞的消费者
+        // 在 start 重置后仍然挂死（重置只把 stopped_ 置 false，不会自动唤醒）。
+        cond_.notify_all();
     }
 
     bool is_stopped() const {
