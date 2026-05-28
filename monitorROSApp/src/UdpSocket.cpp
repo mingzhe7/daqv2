@@ -3,51 +3,91 @@
 #include <cstring> // For memset
 #include <cerrno>  // For errno
 
-UdpSocket::UdpSocket(const std::string& dest_ip, int dest_port, int local_port) : 
-    sockfd_(-1), 
+UdpSocket::UdpSocket(const std::string& dest_ip, int dest_port, int local_port) :
+    sockfd_(-1),
     initialized_(false),
     dest_ip_str_(dest_ip),
     dest_port_val_(dest_port),
     local_port_val_(local_port) {
 
-    // 1. 创建UDP套接字
-    sockfd_ = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sockfd_ < 0) {
-        std::cerr << "UdpSocket 错误: 无法创建套接字 (socket error: " << strerror(errno) << ")\n";
-        return;
-    }
-
-    // 2.  如果指定了本地端口，则进行绑定
-    if (local_port_val_ > 0) {
-        struct sockaddr_in local_addr;
-        memset(&local_addr, 0, sizeof(local_addr));
-        local_addr.sin_family = AF_INET;
-        local_addr.sin_port = htons(local_port_val_);
-        local_addr.sin_addr.s_addr = INADDR_ANY; // 监听所有网络接口
-
-        if (bind(sockfd_, (struct sockaddr*)&local_addr, sizeof(local_addr)) < 0) {
-            std::cerr << "UdpSocket 错误: 无法绑定到端口 " << local_port_val_ << " (bind error: " << strerror(errno) << ")\n";
-            close(sockfd_);
-            sockfd_ = -1;
-            return;
-        }
-        std::cout << "UdpSocket: 已成功绑定到本地端口 " << local_port_val_ << std::endl;
-    }
-
-    // 3. 设置目标地址结构 (用于发送)
+    // 解析目标地址结构（不依赖 socket fd 生命周期，构造时算一次即可）
     memset(&dest_addr_, 0, sizeof(dest_addr_));
     dest_addr_.sin_family = AF_INET;
     dest_addr_.sin_port = htons(dest_port);
 
     if (inet_pton(AF_INET, dest_ip.c_str(), &dest_addr_.sin_addr) <= 0) {
         std::cerr << "UdpSocket 错误: 无效的目标IP地址 (inet_pton error: " << strerror(errno) << ")\n";
-        close(sockfd_);
-        sockfd_ = -1;
         return;
     }
 
+    // 通过统一入口创建 socket + bind，便于 reconnect 复用同一份代码路径
+    std::lock_guard<std::mutex> lock(sock_mutex_);
+    if (openSocketLocked()) {
+        std::cout << "UdpSocket 初始化成功，默认目标: " << dest_ip << ":" << dest_port << std::endl;
+    }
+}
+
+// 必须持有 sock_mutex_ 后调用。构造和 reconnect 共用此实现。
+bool UdpSocket::openSocketLocked() {
+    // 关旧 fd（reconnect 路径会用到）
+    if (sockfd_ >= 0) {
+        close(sockfd_);
+        sockfd_ = -1;
+    }
+    initialized_ = false;
+
+    sockfd_ = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sockfd_ < 0) {
+        std::cerr << "UdpSocket 错误: 无法创建套接字 (socket error: " << strerror(errno) << ")\n";
+        return false;
+    }
+
+    // 监听端口的场景：bind 前置 SO_REUSEADDR，避免快速重连时 TIME_WAIT/EADDRINUSE 卡住
+    if (local_port_val_ > 0) {
+        int one = 1;
+        if (setsockopt(sockfd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) < 0) {
+            std::cerr << "UdpSocket 警告: SO_REUSEADDR 设置失败 (" << strerror(errno) << "), 继续尝试 bind\n";
+        }
+
+        struct sockaddr_in local_addr;
+        memset(&local_addr, 0, sizeof(local_addr));
+        local_addr.sin_family = AF_INET;
+        local_addr.sin_port = htons(local_port_val_);
+        local_addr.sin_addr.s_addr = INADDR_ANY;
+
+        if (bind(sockfd_, (struct sockaddr*)&local_addr, sizeof(local_addr)) < 0) {
+            std::cerr << "UdpSocket 错误: 无法绑定到端口 " << local_port_val_
+                      << " (bind error: " << strerror(errno) << ")\n";
+            close(sockfd_);
+            sockfd_ = -1;
+            return false;
+        }
+        std::cout << "UdpSocket: 已绑定到本地端口 " << local_port_val_ << std::endl;
+    }
+
+    // 恢复上次设置的接收超时（如果有）
+    if (rcvtimeo_sec_ >= 0) {
+        struct timeval tv;
+        tv.tv_sec  = rcvtimeo_sec_;
+        tv.tv_usec = rcvtimeo_usec_;
+        if (setsockopt(sockfd_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
+            std::cerr << "UdpSocket 警告: 重连后恢复 SO_RCVTIMEO 失败 (" << strerror(errno) << ")\n";
+        }
+    }
+
     initialized_ = true;
-    std::cout << "UdpSocket 初始化成功，默认目标: " << dest_ip << ":" << dest_port << std::endl;
+    return true;
+}
+
+bool UdpSocket::reconnect() {
+    std::lock_guard<std::mutex> lock(sock_mutex_);
+    bool ok = openSocketLocked();
+    if (ok) {
+        std::cout << "[UdpSocket] reconnect 成功, fd=" << sockfd_ << "\n";
+    } else {
+        std::cerr << "[UdpSocket] reconnect 失败, 等待上层重试\n";
+    }
+    return ok;
 }
 
 UdpSocket::~UdpSocket() {
@@ -63,12 +103,15 @@ bool UdpSocket::isInitialized() const {
     return initialized_;
 }
 
-// 设置接收超时
+// 设置接收超时。除了立即下发，还把值缓存下来，reconnect 后自动恢复。
 bool UdpSocket::setReceiveTimeout(int seconds, int microseconds) {
+    std::lock_guard<std::mutex> lock(sock_mutex_);
     if (!initialized_) {
         std::cerr << "UdpSocket 错误: 未初始化，无法设置超时。\n";
         return false;
     }
+    rcvtimeo_sec_  = seconds;
+    rcvtimeo_usec_ = microseconds;
     struct timeval tv;
     tv.tv_sec = seconds;
     tv.tv_usec = microseconds;
@@ -79,28 +122,37 @@ bool UdpSocket::setReceiveTimeout(int seconds, int microseconds) {
     return true;
 }
 
-// 接收数据包的核心方法
+// 接收数据包的核心方法。
+// 错误返回 -1，由调用方决定是否调 reconnect()（receiveLoop 会无限重试）。
 ssize_t UdpSocket::receivePacket(std::vector<uint8_t>& buffer, std::string& source_ip, int& source_port) {
-    if (!initialized_) {
-        std::cerr << "UdpSocket 错误: 未初始化，无法接收数据。\n";
-        return -1;
-    }
     if (local_port_val_ <= 0) {
         std::cerr << "UdpSocket 错误: 未绑定到本地端口，无法接收数据。\n";
         return -1;
     }
 
+    int fd_snapshot;
+    {
+        // 取 fd 快照，避免 recvfrom 期间 reconnect 把 sockfd_ 改掉。
+        // 拿到 -1 时直接返回 -1，让上层去 reconnect。
+        std::lock_guard<std::mutex> lock(sock_mutex_);
+        if (!initialized_) {
+            return -1;
+        }
+        fd_snapshot = sockfd_;
+    }
+    if (fd_snapshot < 0) return -1;
+
     struct sockaddr_in src_addr;
     socklen_t src_len = sizeof(src_addr);
-    
-    // 预留足够大的空间来接收数据，1500是常见的MTU大小
-    buffer.resize(1500); 
 
-    ssize_t bytes_received = recvfrom(sockfd_, 
-                                      buffer.data(), 
-                                      buffer.size(), 
-                                      0, 
-                                      (struct sockaddr*)&src_addr, 
+    // 预留足够大的空间来接收数据，1500是常见的MTU大小
+    buffer.resize(1500);
+
+    ssize_t bytes_received = recvfrom(fd_snapshot,
+                                      buffer.data(),
+                                      buffer.size(),
+                                      0,
+                                      (struct sockaddr*)&src_addr,
                                       &src_len);
 
     if (bytes_received < 0) {
@@ -125,29 +177,63 @@ ssize_t UdpSocket::receivePacket(std::vector<uint8_t>& buffer, std::string& sour
     return bytes_received;
 }
 
+// 判断 errno 是否提示底层 socket/网络出问题，需要触发重建 socket
+static inline bool errnoIsNetworkFault(int e) {
+    return e == ENETUNREACH || e == EHOSTUNREACH || e == ENETDOWN ||
+           e == ENETRESET   || e == ECONNRESET  || e == ECONNREFUSED ||
+           e == EBADF       || e == ENOTSOCK    || e == EPIPE;
+}
+
 // 底层原始数据包发送函数
+// 失败时如果是网络层错误，自动 reconnect 并重试一次；reconnect 也失败则返回 false 让调用方知道。
 bool UdpSocket::sendRawPacket(const std::vector<unsigned char>& raw_packet) {
     if (raw_packet.empty()) {
         std::cerr << "UdpSocket 警告: 尝试发送空数据包。\n";
-        return true; 
+        return true;
     }
 
-    ssize_t bytes_sent = sendto(sockfd_, 
-                              raw_packet.data(),
-                              raw_packet.size(),
-                              0,
-                              (struct sockaddr*)&dest_addr_,
-                              sizeof(dest_addr_));
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (!initialized_) {
+            // socket 已经处于失效状态（构造失败或上一次重连后又被关闭），先尝试重建
+            if (!reconnect()) return false;
+        }
 
-    if (bytes_sent < 0) {
-        std::cerr << "UdpSocket 错误: 发送数据包失败 (sendto error: " << strerror(errno) << ")\n";
-        return false;
+        int fd_snapshot;
+        {
+            // 拍 fd 的快照，避免 sendto 期间 reconnect 把 sockfd_ 改掉。
+            // sendto 本身在 Linux 上线程安全，最坏情况是用已 close 的 fd → EBADF，触发下一轮重连。
+            std::lock_guard<std::mutex> lock(sock_mutex_);
+            fd_snapshot = sockfd_;
+        }
+        if (fd_snapshot < 0) {
+            if (!reconnect()) return false;
+            continue;
+        }
+
+        ssize_t bytes_sent = sendto(fd_snapshot,
+                                    raw_packet.data(),
+                                    raw_packet.size(),
+                                    0,
+                                    (struct sockaddr*)&dest_addr_,
+                                    sizeof(dest_addr_));
+
+        if (bytes_sent < 0) {
+            int e = errno;
+            std::cerr << "UdpSocket 错误: 发送数据包失败 (sendto error: " << strerror(e)
+                      << "), attempt=" << attempt + 1 << "\n";
+            if (attempt == 0 && errnoIsNetworkFault(e)) {
+                if (!reconnect()) return false;
+                continue;  // 重连成功再试一次
+            }
+            return false;
+        }
+        if (static_cast<size_t>(bytes_sent) != raw_packet.size()) {
+            std::cerr << "UdpSocket 警告: 未能发送完整数据包。\n";
+            return false;
+        }
+        return true;
     }
-    if (static_cast<size_t>(bytes_sent) != raw_packet.size()) {
-        std::cerr << "UdpSocket 警告: 未能发送完整数据包。\n";
-        return false;
-    }
-    return true;
+    return false;
 }
 
 // 处理 variant 的 sendPacket 函数
@@ -216,13 +302,9 @@ bool UdpSocket::sendPackets(const CommandList& commands) {
 }
 
 bool UdpSocket::sendRawPacket(const std::vector<uint8_t>& raw_packet, const std::string& dest_ip, int dest_port) {
-    if (!initialized_) {
-        std::cerr << "UdpSocket 错误: 未初始化，无法发送。\n";
-        return false;
-    }
-     if (raw_packet.empty()) {
+    if (raw_packet.empty()) {
         std::cerr << "UdpSocket 警告: 尝试发送空数据包。\n";
-        return true; 
+        return true;
     }
 
     // 1. 为本次发送创建临时的目标地址结构
@@ -236,23 +318,43 @@ bool UdpSocket::sendRawPacket(const std::vector<uint8_t>& raw_packet, const std:
         return false;
     }
 
-    // 2. 使用这个临时地址结构来发送数据
-    ssize_t bytes_sent = sendto(sockfd_, 
-                              raw_packet.data(),
-                              raw_packet.size(),
-                              0,
-                              (struct sockaddr*)&temp_dest_addr,
-                              sizeof(temp_dest_addr));
-
-    if (bytes_sent < 0) {
-        std::cerr << "UdpSocket 错误: 发送数据包到 " << dest_ip << ":" << dest_port << " 失败 (sendto error: " << strerror(errno) << ")\n";
-        return false;
+    // 同主送路径：网络错误时 reconnect + 重试一次
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (!initialized_) {
+            if (!reconnect()) return false;
+        }
+        int fd_snapshot;
+        {
+            std::lock_guard<std::mutex> lock(sock_mutex_);
+            fd_snapshot = sockfd_;
+        }
+        if (fd_snapshot < 0) {
+            if (!reconnect()) return false;
+            continue;
+        }
+        ssize_t bytes_sent = sendto(fd_snapshot,
+                                    raw_packet.data(),
+                                    raw_packet.size(),
+                                    0,
+                                    (struct sockaddr*)&temp_dest_addr,
+                                    sizeof(temp_dest_addr));
+        if (bytes_sent < 0) {
+            int e = errno;
+            std::cerr << "UdpSocket 错误: 发送数据包到 " << dest_ip << ":" << dest_port
+                      << " 失败 (sendto error: " << strerror(e) << "), attempt=" << attempt + 1 << "\n";
+            if (attempt == 0 && errnoIsNetworkFault(e)) {
+                if (!reconnect()) return false;
+                continue;
+            }
+            return false;
+        }
+        if (static_cast<size_t>(bytes_sent) != raw_packet.size()) {
+            std::cerr << "UdpSocket 警告: 未能发送完整数据包到 " << dest_ip << ":" << dest_port << "。\n";
+            return false;
+        }
+        return true;
     }
-    if (static_cast<size_t>(bytes_sent) != raw_packet.size()) {
-        std::cerr << "UdpSocket 警告: 未能发送完整数据包到 " << dest_ip << ":" << dest_port << "。\n";
-        return false;
-    }
-    return true;
+    return false;
 }
 
 

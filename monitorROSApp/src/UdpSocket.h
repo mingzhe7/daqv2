@@ -5,6 +5,7 @@
 #include <vector>
 #include <cstdint>
 #include <variant>
+#include <mutex>
 
 // POSIX Socket Headers
 #include <sys/types.h>
@@ -69,13 +70,30 @@ public:
 
     bool isInitialized() const;
 
+    /**
+     * @brief 重建底层 socket（用于网络中断后自动重连）
+     * 流程：关旧 fd → socket() → 可选 bind() → 恢复上次 setReceiveTimeout 的值。
+     * 整个过程持有 sock_mutex_，可被任意线程安全调用；并发调用会被串行化。
+     * @return 重建成功返回 true；socket()/bind() 失败返回 false，由调用方决定重试节奏。
+     */
+    bool reconnect();
+
 private:
+    // 内部使用：拿到锁后执行 socket+bind+恢复 timeout。供构造和 reconnect 共用。
+    bool openSocketLocked();
+
+    mutable std::mutex sock_mutex_;  // 保护 sockfd_ 生命周期：close/open 与并发 send/recv 之间的串行化
     int sockfd_;                     // 套接字文件描述符
     struct sockaddr_in dest_addr_;   // 目标地址结构
     bool initialized_;               // 初始化状态标志
     std::string dest_ip_str_;        // 存储目标IP字符串
     int dest_port_val_;              // 存储目标端口
     int local_port_val_;             // 存储本地绑定端口
+
+    // 上次 setReceiveTimeout() 的值，reconnect 后用它重新 setsockopt(SO_RCVTIMEO)。
+    // -1 表示从未设置过，不必恢复。
+    int rcvtimeo_sec_  = -1;
+    int rcvtimeo_usec_ = -1;
 };
 
 #endif // UDPSOCKET_H

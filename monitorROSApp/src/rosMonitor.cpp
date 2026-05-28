@@ -109,8 +109,8 @@ static void readBaseConfig(const std::string& path, std::string& dataSource, UDP
  * 支持的命令类型：
  * 1. RUN_CTRL: FSM状态机控制命令 (runctrl=init/start/stop)
  * 2. SEQ_COMMAND: 执行配置段命令 (seq_command=Device1.TPX.Init)
- * 3. W_PARAM: 写参数命令 (w_param=writeReg/writeTPX4Reg/variable)
- * 4. R_PARAM: 读参数命令 (r_param=readReg/readTPX4Reg/variable)
+ * 3. W_PARAM: 写参数命令 (w_param=write/writeReg/writeTPX4Reg/writeClockReg/variable)
+ * 4. R_PARAM: 读参数命令 (r_param=read/readReg/readTPX4Reg/variable)
  * 5. CONFIG_LOAD: 加载配置文件命令 (config=loadConfig filename [deviceId])
  * 6. SIM_CTRL: 模拟数据源控制命令 (simctrl=enable/disable/interval)
  * 7. UNKNOWN: 未知命令
@@ -351,10 +351,14 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
         }
         case CommandKey::SEQ_COMMAND: {
             std::cout << "[rosMonitor] Execute sequence command: " << value << std::endl;
-            std::string rbcp_command = "x " + value;
+            // rbcpConfig::configure() consumes the configManager path directly:
+            // Device1.<cata>.<action>, e.g. Device1.TPX-1111.Init.
+            std::string rbcp_command = value;
             void* params[] = { &rbcp_command };
-            configure(nullptr, params);
-            return "{\"status\":\"success\", \"message\":\"Sequence '" + value + "' triggered.\"}";
+            int rc = configure(nullptr, params);
+            return (rc >= 0)
+                ? "{\"status\":\"success\", \"message\":\"Sequence '" + value + "' confirmed.\"}"
+                : "{\"status\":\"error\", \"message\":\"Sequence '" + value + "' failed or timed out.\"}";
         }
         case CommandKey::CONFIG_LOAD: {
             std::cout << "[rosMonitor] Config load command: " << value << std::endl;
@@ -411,15 +415,37 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
         case CommandKey::W_PARAM: {
             std::cout << "[rosMonitor] Write parameter command: " << value << std::endl;
             
-            // RBCP 写：统一解析并调用 writeRegisterAuto
-            if (pRbcp && (value.rfind("write", 0) == 0 || value.rfind("writeReg ", 0) == 0 || value.rfind("writeTPX4Reg ", 0) == 0)) {
+            // RBCP 写：write 为自动判断，writeReg/writeTPX4Reg/writeClockReg 为显式类型
+            if (pRbcp && value.rfind("write", 0) == 0) {
                 std::istringstream iss(value);
                 std::string cmd, regName, regValue, deviceId = "Device1";
                 if (!(iss >> cmd >> regName >> regValue)) {
                     return "{\"status\":\"error\", \"message\":\"Invalid write format. Expected: write <REG> <VAL> [Device]\"}";
                 }
                 iss >> deviceId;
-                int result = pRbcp->writeRegisterAuto(deviceId, regName, regValue);
+
+                int result = -1;
+                if (cmd == "writeReg") {
+                    result = pRbcp->writeRegisterByName(deviceId, regName, regValue);
+                } else if (cmd == "writeTPX4Reg") {
+                    result = pRbcp->writeTPX4RegisterByName(deviceId, regName, regValue);
+                } else if (cmd == "writeClockReg") {
+                    try {
+                        unsigned long addr = std::stoul(regName, nullptr, 0);
+                        unsigned long data = std::stoul(regValue, nullptr, 0);
+                        if (addr > 0xFFFF || data > 0xFF) {
+                            return "{\"status\":\"error\", \"message\":\"Clock register address/data out of range.\"}";
+                        }
+                        result = pRbcp->writeClockRegisterDirect(
+                            static_cast<uint16_t>(addr),
+                            static_cast<uint8_t>(data)
+                        );
+                    } catch (const std::exception& e) {
+                        return "{\"status\":\"error\", \"message\":\"Invalid clock register address/value.\"}";
+                    }
+                } else {
+                    result = pRbcp->writeRegisterAuto(deviceId, regName, regValue);
+                }
                 return (result == 0)
                     ? "{\"status\":\"success\", \"message\":\"Write command sent.\"}"
                     : "{\"status\":\"error\", \"message\":\"Failed to send write command.\"}";
@@ -468,22 +494,36 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
             {
                 std::string rbcp_command = "w " + value;
                 void* params[] = { &rbcp_command };
-                configure(nullptr, params);
-                return "{\"status\":\"success\", \"message\":\"Write command forwarded.\"}";
+                int rc = configure(nullptr, params);
+                return (rc >= 0)
+                    ? "{\"status\":\"success\", \"message\":\"Write command confirmed.\"}"
+                    : "{\"status\":\"error\", \"message\":\"Write command failed or timed out.\"}";
             }
         }
         case CommandKey::R_PARAM: {
             std::cout << "[rosMonitor] Read parameter command: " << value << std::endl;
             
-            // RBCP 读：统一解析并调用 readRegisterAuto
-            if (pRbcp && (value.rfind("read", 0) == 0 || value.rfind("readReg ", 0) == 0 || value.rfind("readTPX4Reg ", 0) == 0)) {
+            // RBCP 读：read 为自动判断，readReg/readTPX4Reg 为显式类型
+            if (pRbcp && value.rfind("read", 0) == 0) {
                 std::istringstream iss(value);
                 std::string cmd, regName, deviceId = "Device1";
                 if (!(iss >> cmd >> regName)) {
                     return "{\"status\":\"error\", \"message\":\"Invalid read format. Expected: read <REG> [Device]\"}";
                 }
                 iss >> deviceId;
-                int result = pRbcp->readRegisterAuto(deviceId, regName);
+
+                if (cmd == "readClockReg") {
+                    return "{\"status\":\"error\", \"message\":\"Clock register direct read is not supported.\"}";
+                }
+
+                int result = -1;
+                if (cmd == "readReg") {
+                    result = pRbcp->readRegisterByName(deviceId, regName);
+                } else if (cmd == "readTPX4Reg") {
+                    result = pRbcp->readTPX4RegisterByName(deviceId, regName);
+                } else {
+                    result = pRbcp->readRegisterAuto(deviceId, regName);
+                }
                 return (result == 0)
                     ? "{\"status\":\"success\", \"message\":\"Read command sent. Check UDP response.\"}"
                     : "{\"status\":\"error\", \"message\":\"Failed to send read command.\"}";
@@ -860,7 +900,11 @@ int rosMonitor::configure(void* ret, void* param[]) {
 
     // 如果参数不是 "File=..." 格式，则执行原有的配置逻辑
     cout << "Not a file load command. Calling rbcp configure with param: " << paramStr << endl;   
-    pRbcp->configure(paramStr);
+    int rbcp_rc = pRbcp->configure(paramStr);
+    if (rbcp_rc < 0) {
+        std::cerr << "monitor configure: rbcp configure failed." << std::endl;
+        return -1;
+    }
 
     if(isConfigured == false) {
         rosDevice::configure();
@@ -992,6 +1036,9 @@ int rosMonitor::start(void* ret, void* param[]) {
     }
     if (dataSource == "udp") {
         pUdp->start();
+        if (pRbcp) {
+            pRbcp->setExternalReceiverActive(true);
+        }
     } else {
         pDma->start();
     }
@@ -1015,6 +1062,9 @@ int rosMonitor::stop(void* ret, void* param[]) {
     cout << "monitor stop" << endl;
     if (dataSource == "udp") {
         pUdp->stop();
+        if (pRbcp) {
+            pRbcp->setExternalReceiverActive(false);
+        }
     } else {
         pDma->stop();
     }

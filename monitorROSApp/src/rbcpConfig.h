@@ -17,6 +17,8 @@
 #include <variant>  
 #include <thread>   
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 // 定义命令类型
 enum class CommandType {
     TPX4_CONFIG,
@@ -38,6 +40,13 @@ enum class CommandType {
 using DataReceivedCallback = std::function<void(const std::vector<uint8_t>&, const std::string&, int)>;
 class rbcpConfig : public rbcpConfigBase {
 public:
+    enum class AckType {
+        NONE,
+        TPX4,
+        REGISTER,
+        CLOCK
+    };
+
     rbcpConfig();
     ~rbcpConfig();
 
@@ -55,6 +64,7 @@ public:
     // 直接写寄存器的接口
     int writeRegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value);
     int writeRegisterDirect(uint16_t address, uint32_t data, bool isRead = false);
+    int writeClockRegisterDirect(uint16_t address, uint8_t data);
     int writeTPX4RegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value);
     
     // 读寄存器的接口
@@ -77,9 +87,10 @@ public:
     // 让 UDPClient 把非 TPX4 数据帧的 UDP 报文转回 rbcpConfig 的原有回调链路。
     // 保持 rosMonitor::onUdpDataReceived 处理 RBCP 响应的逻辑不变。
     void onPacketReceived(const std::vector<uint8_t>& data,
-                          const std::string& ip, int port) {
-        if (data_callback_) data_callback_(data, ip, port);
-    }
+                          const std::string& ip, int port);
+
+    // UDP 模式下由 UDPClient 接管 recv；用于避免确认等待逻辑再主动 recv 抢事件数据。
+    void setExternalReceiverActive(bool active) { external_receiver_active_ = active; }
 
 private:
     // 将这些函数作为类的私有成员，以实现更好的封装
@@ -89,6 +100,26 @@ private:
     std::pair<int, int> parse_bits(const std::string& bit_str);
     
     void receiveLoop();//接收函数
+    bool sendCommandsWithAck(const CommandList& commands);
+    bool sendCommandPacketWithAck(const CommandPacket& packet);
+    void dispatchReceivedPacket(const std::vector<uint8_t>& data,
+                                const std::string& ip, int port);
+    void handleAckPacket(const std::vector<uint8_t>& data);
+    bool waitForPendingAck(bool allowDirectReceive);
+
+    struct PendingAck {
+        bool active = false;
+        AckType type = AckType::NONE;
+        uint16_t remaining_tpx4_mask = 0;
+        bool complete = false;
+        bool success = false;
+        std::string message;
+    };
+
+    AckType getExpectedAckType(const CommandPacket& packet) const;
+    uint16_t getExpectedTpx4Mask(const CommandPacket& packet) const;
+    void clearPendingAckLocked();
+
     uint16_t tpx4_id; 
     uint8_t sync_header;
     uint16_t chip_id;
@@ -98,7 +129,12 @@ private:
     std::unique_ptr<UdpSocket> pUdpSocket_;
     std::thread listener_thread_;
     std::atomic<bool> listening_active_{false}; // 初始化为 false
+    std::atomic<bool> external_receiver_active_{false};
     DataReceivedCallback data_callback_;
+    std::mutex ack_mutex_;
+    std::condition_variable ack_cv_;
+    PendingAck pending_ack_;
+    uint32_t ack_timeout_ms_ = 1500;
 
     // 网络参数（来自 config.json 的 udp 段，默认值保留向后兼容）
     std::string net_target_ip_         = "192.168.0.3";
