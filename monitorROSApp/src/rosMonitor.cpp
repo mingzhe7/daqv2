@@ -54,6 +54,150 @@ std::string getConfigFilePath(const std::string& filename) {
     return joinPath(getConfigBasePath(), filename);
 }
 
+std::string jsonEscape(const std::string& input) {
+    std::ostringstream os;
+    for (char ch : input) {
+        switch (ch) {
+            case '"': os << "\\\""; break;
+            case '\\': os << "\\\\"; break;
+            case '\b': os << "\\b"; break;
+            case '\f': os << "\\f"; break;
+            case '\n': os << "\\n"; break;
+            case '\r': os << "\\r"; break;
+            case '\t': os << "\\t"; break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    os << "\\u" << std::hex << std::setw(4) << std::setfill('0')
+                       << static_cast<int>(static_cast<unsigned char>(ch));
+                } else {
+                    os << ch;
+                }
+        }
+    }
+    return os.str();
+}
+
+std::string formatHex16(uint16_t value) {
+    std::ostringstream os;
+    os << "0x" << std::hex << std::setw(4) << std::setfill('0') << value;
+    return os.str();
+}
+
+std::string formatRegisterReadbackJson(const std::string& device,
+                                       const std::string& reg,
+                                       const rbcpConfig::RegisterReadback& readback) {
+    std::ostringstream os;
+    os << "{\"status\":\"success\""
+       << ",\"command\":\"read\""
+       << ",\"device\":\"" << jsonEscape(device) << "\""
+       << ",\"register\":\"" << jsonEscape(reg) << "\""
+       << ",\"type\":\"" << (readback.type == rbcpConfig::AckType::TPX4 ? "TPX4" : "APB") << "\""
+       << ",\"address\":\"" << formatHex16(readback.address) << "\""
+       << ",\"is_read\":" << (readback.is_read ? "true" : "false")
+       << ",\"bcc_ok\":" << (readback.bcc_ok ? "true" : "false");
+
+    if (readback.type == rbcpConfig::AckType::TPX4) {
+        os << ",\"tpx4_id\":" << readback.tpx4_id
+           << ",\"status_code\":" << static_cast<unsigned int>(readback.status);
+    } else {
+        os << ",\"operation\":" << readback.operation;
+    }
+
+    os << ",\"value\":\"" << jsonEscape(readback.value_hex) << "\"";
+    os << ",\"data_words\":[";
+    for (size_t i = 0; i < readback.data_words.size(); ++i) {
+        if (i) {
+            os << ",";
+        }
+        os << "\"0x" << std::hex << std::setw(8) << std::setfill('0')
+           << readback.data_words[i] << std::dec << "\"";
+    }
+    os << "]"
+       << ",\"raw\":\"" << jsonEscape(readback.raw_hex) << "\""
+       << ",\"message\":\"" << jsonEscape(readback.message) << "\""
+       << "}";
+    return os.str();
+}
+
+std::string formatRegisterReadbackErrorJson(const std::string& device,
+                                            const std::string& reg,
+                                            const std::string& raw,
+                                            const std::string& message) {
+    std::ostringstream os;
+    os << "{\"status\":\"error\""
+       << ",\"command\":\"read\""
+       << ",\"device\":\"" << jsonEscape(device) << "\""
+       << ",\"register\":\"" << jsonEscape(reg) << "\""
+       << ",\"message\":\"" << jsonEscape(message) << "\""
+       << ",\"raw\":\"" << jsonEscape(raw) << "\""
+       << "}";
+    return os.str();
+}
+
+std::string ackTypeLabel(rbcpConfig::AckType type) {
+    switch (type) {
+        case rbcpConfig::AckType::TPX4: return "TPX4";
+        case rbcpConfig::AckType::REGISTER: return "APB";
+        case rbcpConfig::AckType::CLOCK: return "CLOCK";
+        default: return "UNKNOWN";
+    }
+}
+
+std::string formatCommandAckDetailJson(const rbcpConfig::CommandAckDetail& detail) {
+    std::ostringstream os;
+    os << "{\"packet_index\":" << detail.packet_index
+       << ",\"ack_type\":\"" << ackTypeLabel(detail.ack_type) << "\""
+       << ",\"status\":\"" << (detail.success ? "success" : "error") << "\""
+       << ",\"bcc_ok\":" << (detail.bcc_ok ? "true" : "false");
+
+    if (detail.ack_type == rbcpConfig::AckType::TPX4 ||
+        detail.ack_type == rbcpConfig::AckType::REGISTER) {
+        os << ",\"address\":\"" << formatHex16(detail.address) << "\""
+           << ",\"is_read\":" << (detail.is_read ? "true" : "false")
+           << ",\"value\":\"" << jsonEscape(detail.value_hex) << "\"";
+    }
+
+    if (detail.ack_type == rbcpConfig::AckType::TPX4) {
+        os << ",\"tpx4_id\":" << detail.tpx4_id
+           << ",\"status_code\":" << static_cast<unsigned int>(detail.status);
+    } else if (detail.ack_type == rbcpConfig::AckType::REGISTER) {
+        os << ",\"operation\":" << detail.operation;
+    }
+
+    if (!detail.raw_hex.empty()) {
+        os << ",\"raw\":\"" << jsonEscape(detail.raw_hex) << "\"";
+    }
+
+    os << ",\"message\":\"" << jsonEscape(detail.message) << "\""
+       << "}";
+    return os.str();
+}
+
+std::string formatSequenceResponseJson(const std::string& sequence,
+                                       const rbcpConfig::CommandAckSummary& summary) {
+    std::ostringstream os;
+    os << "{\"status\":\"" << (summary.success ? "success" : "error") << "\""
+       << ",\"command\":\"sequence\""
+       << ",\"sequence\":\"" << jsonEscape(sequence) << "\""
+       << ",\"confirmed_packets\":" << summary.confirmed_packets
+       << ",\"total_packets\":" << summary.total_packets
+       << ",\"failed_packet_index\":" << summary.failed_packet_index
+       << ",\"ack_type\":\"" << ackTypeLabel(summary.failed_ack_type) << "\""
+       << ",\"message\":\"" << jsonEscape(summary.message.empty()
+            ? (summary.success ? "sequence confirmed" : "sequence failed")
+            : summary.message) << "\"";
+    os << ",\"results\":[";
+    for (size_t i = 0; i < summary.details.size(); ++i) {
+        if (i) {
+            os << ",";
+        }
+        os << formatCommandAckDetailJson(summary.details[i]);
+    }
+    os << "]"
+       << "}";
+    return os.str();
+}
+
 // 从 iocSh 传入的 config.json 读 dataSource 与 udp 子节；任何错误一律回落到 DMA 模式。
 // 必须在构造函数早期调用，因为后续要据此创建 UDPClient / DMAClient / 对应的 dataPacker。
 static void readBaseConfig(const std::string& path, std::string& dataSource, UDPClientConfig& udpCfg) {
@@ -356,9 +500,12 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
             std::string rbcp_command = value;
             void* params[] = { &rbcp_command };
             int rc = configure(nullptr, params);
+            if (pRbcp) {
+                return formatSequenceResponseJson(value, pRbcp->getLastCommandAckSummary());
+            }
             return (rc >= 0)
-                ? "{\"status\":\"success\", \"message\":\"Sequence '" + value + "' confirmed.\"}"
-                : "{\"status\":\"error\", \"message\":\"Sequence '" + value + "' failed or timed out.\"}";
+                ? "{\"status\":\"success\", \"command\":\"sequence\", \"sequence\":\"" + jsonEscape(value) + "\", \"message\":\"sequence confirmed\"}"
+                : "{\"status\":\"error\", \"command\":\"sequence\", \"sequence\":\"" + jsonEscape(value) + "\", \"message\":\"sequence failed or timed out\"}";
         }
         case CommandKey::CONFIG_LOAD: {
             std::cout << "[rosMonitor] Config load command: " << value << std::endl;
@@ -673,7 +820,7 @@ std::string rosMonitor::deviceCtrl(const std::string& request,
             }
         }
         if (pRbcp) {
-            // 统一解析 read 命令并调用 readRegisterAuto
+            // 统一解析 read 命令；read 为自动判断，readReg/readTPX4Reg 为显式类型
             std::istringstream iss(value);
             std::string cmd, regName, deviceId = "Device1";
             if (!(iss >> cmd >> regName)) {
@@ -681,7 +828,19 @@ std::string rosMonitor::deviceCtrl(const std::string& request,
                 return "{\"status\":\"error\", \"message\":\"Invalid read format. Expected: read <REG> [Device]\"}";
             }
             iss >> deviceId;
-            int result = pRbcp->readRegisterAuto(deviceId, regName);
+
+            int result = -1;
+            if (cmd == "readClockReg") {
+                m_pending_read_callback.callback = nullptr;
+                return "{\"status\":\"error\", \"message\":\"Clock register direct read is not supported.\"}";
+            } else if (cmd == "readReg") {
+                result = pRbcp->readRegisterByName(deviceId, regName);
+            } else if (cmd == "readTPX4Reg") {
+                result = pRbcp->readTPX4RegisterByName(deviceId, regName);
+            } else {
+                result = pRbcp->readRegisterAuto(deviceId, regName);
+            }
+
             if (result == 0) {
                 return "{\"status\":\"success\", \"message\":\"Read command submitted, result via callback.\"}";
             } else {
@@ -728,23 +887,32 @@ void rosMonitor::onUdpDataReceived(const std::vector<uint8_t>& data, const std::
     if (m_pending_read_callback.callback != nullptr) {
         std::cout << "[rosMonitor] Processing read callback for register: " 
                   << m_pending_read_callback.registerName << std::endl;
-        
-        // 解析UDP数据为十六进制字符串（去掉前缀信息）
-        std::stringstream value_ss;
-        value_ss << "0x";
-        for (const auto& byte : data) {
-            value_ss << std::hex << std::setfill('0') << std::setw(2) << static_cast<int>(byte);
+
+        rbcpConfig::RegisterReadback readback;
+        std::string callback_payload;
+        if (pRbcp && pRbcp->decodeRegisterReadback(data, readback)) {
+            callback_payload = formatRegisterReadbackJson(
+                m_pending_read_callback.deviceId,
+                m_pending_read_callback.registerName,
+                readback
+            );
+        } else {
+            callback_payload = formatRegisterReadbackErrorJson(
+                m_pending_read_callback.deviceId,
+                m_pending_read_callback.registerName,
+                readback.raw_hex.empty() ? response_str : readback.raw_hex,
+                readback.message.empty() ? "failed to decode register readback" : readback.message
+            );
         }
-        std::string register_value = value_ss.str();
-        
-        // 调用回调函数，将寄存器名和值传递给ConfigParser
+
+        // 调用回调函数，将结构化读回结果传递给ConfigParser
         m_pending_read_callback.callback(
             m_pending_read_callback.registerName,
-            register_value,
+            callback_payload,
             m_pending_read_callback.user_data
         );
         
-        std::cout << "[rosMonitor] Callback invoked with value: " << register_value << std::endl;
+        std::cout << "[rosMonitor] Callback invoked with readback: " << callback_payload << std::endl;
         
         // 清除回调信息
         m_pending_read_callback.callback = nullptr;

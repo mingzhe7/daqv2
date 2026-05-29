@@ -33,6 +33,19 @@ const char* ackTypeName(rbcpConfig::AckType type) {
     }
 }
 
+std::string wordsToHexValue(const std::vector<uint32_t>& words) {
+    if (words.empty()) {
+        return "0x0";
+    }
+
+    std::ostringstream os;
+    os << "0x" << std::hex << std::setfill('0');
+    for (uint32_t word : words) {
+        os << std::setw(8) << word;
+    }
+    return os.str();
+}
+
 } // namespace
 
 
@@ -113,6 +126,14 @@ int rbcpConfig::stop() {
 
 int rbcpConfig::configure(const std::string& param) {
     std::cout << "\nrbcpConfig::configure() called with parameter: \"" << param << "\"" << std::endl;
+    auto setFailureSummary = [this](const std::string& message) {
+        last_command_ack_summary_ = CommandAckSummary{};
+        last_command_ack_summary_.success = false;
+        last_command_ack_summary_.message = message;
+    };
+
+    last_command_ack_summary_ = CommandAckSummary{};
+    last_command_ack_summary_.message = "sequence not executed";
 
     std::string commandPath = param;
     size_t first_non_space = commandPath.find_first_not_of(" \t");
@@ -133,22 +154,35 @@ int rbcpConfig::configure(const std::string& param) {
 
     // 1. 解析 'deviceName.TYPE.action' 格式的字符串
     size_t first_dot_pos = commandPath.find('.');
-    if (first_dot_pos == std::string::npos) { /* ... 错误处理 ... */ return -1; }
+    if (first_dot_pos == std::string::npos) {
+        setFailureSummary("invalid sequence format: expected Device.Type.Action");
+        return -1;
+    }
     std::string deviceName = commandPath.substr(0, first_dot_pos);
 
     size_t second_dot_pos = commandPath.find('.', first_dot_pos + 1);
-    if (second_dot_pos == std::string::npos) { /* ... 错误处理 ... */ return -1; }
+    if (second_dot_pos == std::string::npos) {
+        setFailureSummary("invalid sequence format: expected Device.Type.Action");
+        return -1;
+    }
     
     std::string commandCataName = commandPath.substr(first_dot_pos + 1, second_dot_pos - (first_dot_pos + 1));
     std::string actionName = commandPath.substr(second_dot_pos + 1);
 
-    if (deviceName.empty() || commandCataName.empty() || actionName.empty()) { /* ... 错误处理 ... */ return -1; }
+    if (deviceName.empty() || commandCataName.empty() || actionName.empty()) {
+        setFailureSummary("invalid sequence format: device, command type, or action is empty");
+        return -1;
+    }
     
     std::cout << "解析结果 -> 设备名: " << deviceName 
               << ", 命令类型前缀: " << commandCataName 
               << ", 执行动作: " << actionName << std::endl;
 
-    if (pConfig == nullptr) { std::cerr << "错误：pConfig 未初始化。\n"; return -1; }
+    if (pConfig == nullptr) {
+        std::cerr << "错误：pConfig 未初始化。\n";
+        setFailureSummary("config manager is not initialized");
+        return -1;
+    }
     
     CommandList generatedPackets = buildAndPackageCommands(deviceName, commandCataName, actionName);
 
@@ -179,11 +213,13 @@ int rbcpConfig::configure(const std::string& param) {
 
     if (generatedPackets.empty()) {
         std::cout << "未生成任何命令包，或在处理过程中发生错误。\n";
-        return 0; // 或 -1
+        setFailureSummary("no command packets generated");
+        return -1;
     }
 
      if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
         std::cerr << "错误：UDP 发送器未初始化或初始化失败，无法发送命令。\n";
+        setFailureSummary("UDP sender is not initialized");
         return -1;
     }
 
@@ -680,6 +716,97 @@ void rbcpConfig::clearPendingAckLocked() {
     pending_ack_ = PendingAck{};
 }
 
+bool rbcpConfig::decodeRegisterReadback(const std::vector<uint8_t>& data,
+                                        RegisterReadback& result) const {
+    result = RegisterReadback{};
+    result.raw_hex = "0x" + bytesToHex(data);
+
+    if (data.size() < 16 || (data.size() % 4) != 0) {
+        result.message = "packet length is invalid";
+        return false;
+    }
+
+    const uint32_t header = readUint32Be(data, 0);
+    const uint32_t len_word = readUint32Be(data, 4);
+    const uint16_t data_num = static_cast<uint16_t>(len_word & 0xffff);
+    const size_t expected_words = static_cast<size_t>(data_num) + 4;
+    const size_t actual_words = data.size() / 4;
+
+    if (actual_words < expected_words) {
+        result.message = "packet is shorter than its length field";
+        return false;
+    }
+
+    const uint32_t bcc_read = readUint32Be(data, (2 + data_num) * 4);
+    const uint32_t tail = readUint32Be(data, (3 + data_num) * 4);
+    if (tail != 0xccddeeff) {
+        result.message = "packet tail is not 0xccddeeff";
+        return false;
+    }
+
+    uint32_t bcc_calc = 0;
+    for (uint16_t i = 0; i < data_num; ++i) {
+        bcc_calc += readUint32Be(data, (2 + i) * 4);
+    }
+    result.bcc_ok = (bcc_calc == bcc_read);
+
+    if (header == 0x11223344) {
+        result.type = AckType::REGISTER;
+        if (data_num < 2) {
+            result.message = "APB readback payload is too short";
+            return false;
+        }
+
+        const uint32_t op_addr = readUint32Be(data, 8);
+        result.operation = static_cast<uint16_t>((op_addr >> 16) & 0xffff);
+        result.address = static_cast<uint16_t>(op_addr & 0xffff);
+        result.is_read = (result.operation == 0x0001);
+        for (uint16_t i = 1; i < data_num; ++i) {
+            result.data_words.push_back(readUint32Be(data, (2 + i) * 4));
+        }
+        result.value_hex = wordsToHexValue(result.data_words);
+        result.valid = true;
+        result.message = result.bcc_ok ? "APB readback decoded" : "APB readback decoded with BCC mismatch";
+        return true;
+    }
+
+    if (header == 0xaabbccdd) {
+        result.type = AckType::TPX4;
+        if (data_num < 2) {
+            result.message = "TPX4 readback payload is too short";
+            return false;
+        }
+
+        result.tpx4_id = static_cast<uint16_t>((len_word >> 16) & 0xffff);
+        const uint32_t word0 = readUint32Be(data, 8);
+        const uint32_t word1 = readUint32Be(data, 12);
+        const uint8_t response_head = static_cast<uint8_t>((word0 >> 24) & 0xff);
+        if (response_head == 0xe2) {
+            result.message = "TPX4 reports invalid command code";
+            return false;
+        }
+        if (response_head != 0xaa) {
+            result.message = "TPX4 response header is invalid";
+            return false;
+        }
+
+        result.is_read = (((word0 >> 8) & 0x1) != 0);
+        result.address = static_cast<uint16_t>(((word0 & 0xff) << 8) |
+                                               ((word1 >> 24) & 0xff));
+        result.status = static_cast<uint8_t>((word1 >> 16) & 0xff);
+        for (uint16_t i = 2; i < data_num; ++i) {
+            result.data_words.push_back(readUint32Be(data, (2 + i) * 4));
+        }
+        result.value_hex = wordsToHexValue(result.data_words);
+        result.valid = true;
+        result.message = result.bcc_ok ? "TPX4 readback decoded" : "TPX4 readback decoded with BCC mismatch";
+        return true;
+    }
+
+    result.message = "packet is not an APB or TPX4 readback";
+    return false;
+}
+
 void rbcpConfig::onPacketReceived(const std::vector<uint8_t>& data,
                                   const std::string& ip, int port) {
     dispatchReceivedPacket(data, ip, port);
@@ -722,11 +849,54 @@ void rbcpConfig::handleAckPacket(const std::vector<uint8_t>& data) {
     const size_t expected_words = static_cast<size_t>(data_num) + 4; // header + len + payload + bcc + tail
     const size_t actual_words = data.size() / 4;
 
-    auto completePending = [this](bool success, const std::string& message) {
+    auto makeAckDetail = [this, &data](AckType type, bool success, const std::string& message) {
+        CommandAckDetail detail;
+        detail.ack_type = type;
+        detail.success = success;
+        detail.raw_hex = "0x" + bytesToHex(data);
+        detail.message = message;
+
+        if (type == AckType::REGISTER || type == AckType::TPX4) {
+            RegisterReadback readback;
+            if (decodeRegisterReadback(data, readback)) {
+                detail.ack_type = readback.type;
+                detail.bcc_ok = readback.bcc_ok;
+                detail.is_read = readback.is_read;
+                detail.tpx4_id = readback.tpx4_id;
+                detail.address = readback.address;
+                detail.operation = readback.operation;
+                detail.status = readback.status;
+                detail.value_hex = readback.value_hex;
+                if (detail.message.empty()) {
+                    detail.message = readback.message;
+                }
+            } else {
+                detail.bcc_ok = readback.bcc_ok;
+                if (!readback.message.empty()) {
+                    if (!detail.message.empty()) {
+                        detail.message += ": ";
+                    }
+                    detail.message += readback.message;
+                }
+            }
+        }
+        return detail;
+    };
+
+    auto appendAckDetail = [this, &makeAckDetail](bool success, const std::string& message) {
+        pending_ack_.details.push_back(makeAckDetail(pending_ack_.type, success, message));
+    };
+
+    auto markComplete = [this](bool success, const std::string& message) {
         pending_ack_.complete = true;
         pending_ack_.success = success;
         pending_ack_.message = message;
         ack_cv_.notify_all();
+    };
+
+    auto completePending = [&appendAckDetail, &markComplete](bool success, const std::string& message) {
+        appendAckDetail(success, message);
+        markComplete(success, message);
     };
 
     if (actual_words < expected_words) {
@@ -781,8 +951,10 @@ void rbcpConfig::handleAckPacket(const std::vector<uint8_t>& data) {
             return;
         }
         pending_ack_.remaining_tpx4_mask &= static_cast<uint16_t>(~bit);
+        const std::string message = "TPX4 ACK received" + bcc_note;
+        appendAckDetail(true, message);
         if (pending_ack_.remaining_tpx4_mask == 0) {
-            completePending(true, "TPX4 ACK received" + bcc_note);
+            markComplete(true, message);
         }
         return;
     }
@@ -802,6 +974,15 @@ bool rbcpConfig::waitForPendingAck(bool allowDirectReceive) {
         bool success = pending_ack_.complete && pending_ack_.success;
         std::string message = pending_ack_.complete ? pending_ack_.message : "ACK wait timed out";
         std::cout << "[rbcpConfig] " << message << std::endl;
+        last_ack_message_ = message;
+        last_ack_details_ = pending_ack_.details;
+        if (!pending_ack_.complete) {
+            CommandAckDetail detail;
+            detail.ack_type = pending_ack_.type;
+            detail.success = false;
+            detail.message = message;
+            last_ack_details_.push_back(detail);
+        }
         clearPendingAckLocked();
         return success;
     }
@@ -816,6 +997,8 @@ bool rbcpConfig::waitForPendingAck(bool allowDirectReceive) {
             if (pending_ack_.complete) {
                 bool success = pending_ack_.success;
                 std::cout << "[rbcpConfig] " << pending_ack_.message << std::endl;
+                last_ack_message_ = pending_ack_.message;
+                last_ack_details_ = pending_ack_.details;
                 clearPendingAckLocked();
                 return success;
             }
@@ -836,26 +1019,50 @@ bool rbcpConfig::waitForPendingAck(bool allowDirectReceive) {
     if (pending_ack_.complete) {
         bool success = pending_ack_.success;
         std::cout << "[rbcpConfig] " << pending_ack_.message << std::endl;
+        last_ack_message_ = pending_ack_.message;
+        last_ack_details_ = pending_ack_.details;
         clearPendingAckLocked();
         return success;
     }
     std::cout << "[rbcpConfig] ACK wait timed out" << std::endl;
+    last_ack_message_ = "ACK wait timed out";
+    last_ack_details_.clear();
+    CommandAckDetail detail;
+    detail.ack_type = pending_ack_.type;
+    detail.success = false;
+    detail.message = last_ack_message_;
+    last_ack_details_.push_back(detail);
     clearPendingAckLocked();
     return false;
 }
 
 bool rbcpConfig::sendCommandPacketWithAck(const CommandPacket& packet) {
     AckType expected_type = getExpectedAckType(packet);
+    last_ack_type_ = expected_type;
+    last_ack_details_.clear();
     if (expected_type == AckType::NONE) {
         std::cerr << "[rbcpConfig] Unknown command packet header, sending without ACK wait: 0x"
                   << bytesToHex(packet) << std::endl;
-        return pUdpSocket_->sendRawPacket(packet);
+        last_ack_message_ = "unknown command header; sent without ACK wait";
+        bool sent = pUdpSocket_->sendRawPacket(packet);
+        CommandAckDetail detail;
+        detail.ack_type = AckType::NONE;
+        detail.success = sent;
+        detail.message = sent ? last_ack_message_ : "sendRawPacket failed";
+        last_ack_details_.push_back(detail);
+        return sent;
     }
 
     {
         std::lock_guard<std::mutex> lock(ack_mutex_);
         if (pending_ack_.active) {
             std::cerr << "[rbcpConfig] Cannot send: another ACK wait is active" << std::endl;
+            last_ack_message_ = "another ACK wait is active";
+            CommandAckDetail detail;
+            detail.ack_type = expected_type;
+            detail.success = false;
+            detail.message = last_ack_message_;
+            last_ack_details_.push_back(detail);
             return false;
         }
         clearPendingAckLocked();
@@ -873,6 +1080,12 @@ bool rbcpConfig::sendCommandPacketWithAck(const CommandPacket& packet) {
 
     if (!pUdpSocket_->sendRawPacket(packet)) {
         std::lock_guard<std::mutex> lock(ack_mutex_);
+        last_ack_message_ = "sendRawPacket failed";
+        CommandAckDetail detail;
+        detail.ack_type = expected_type;
+        detail.success = false;
+        detail.message = last_ack_message_;
+        last_ack_details_.push_back(detail);
         clearPendingAckLocked();
         return false;
     }
@@ -882,44 +1095,70 @@ bool rbcpConfig::sendCommandPacketWithAck(const CommandPacket& packet) {
 }
 
 bool rbcpConfig::sendCommandsWithAck(const CommandList& commands) {
+    last_command_ack_summary_ = CommandAckSummary{};
+    last_ack_message_.clear();
+    last_ack_type_ = AckType::NONE;
+
     if (!pUdpSocket_ || !pUdpSocket_->isInitialized()) {
         std::cerr << "错误：UDP发送器未初始化或初始化失败，无法发送命令。\n";
+        last_command_ack_summary_.message = "UDP sender is not initialized";
         return false;
     }
     if (commands.empty()) {
         std::cout << "rbcpConfig: 命令列表为空，无需执行。\n";
+        last_command_ack_summary_.success = true;
+        last_command_ack_summary_.message = "no command packets generated";
         return true;
+    }
+
+    for (const auto& command : commands) {
+        if (std::holds_alternative<CommandPacket>(command)) {
+            last_command_ack_summary_.total_packets++;
+        }
     }
 
     std::cout << "rbcpConfig: 开始逐包发送 " << commands.size()
               << " 条命令，并等待电子学确认。" << std::endl;
 
-    size_t success_count = 0;
+    size_t command_index = 0;
+    size_t packet_index = 0;
     for (const auto& command : commands) {
-        bool ok = std::visit(
-            [this](auto&& arg) -> bool {
-                using T = std::decay_t<decltype(arg)>;
-                if constexpr (std::is_same_v<T, CommandPacket>) {
-                    return this->sendCommandPacketWithAck(arg);
-                } else if constexpr (std::is_same_v<T, DelayCommand>) {
-                    std::cout << "rbcpConfig: 执行延时 " << arg.microseconds << " 微秒...\n";
-                    usleep(arg.microseconds);
-                    return true;
-                }
-                return false;
-            },
-            command
-        );
+        command_index++;
+        bool ok = false;
+        if (std::holds_alternative<CommandPacket>(command)) {
+            packet_index++;
+            ok = sendCommandPacketWithAck(std::get<CommandPacket>(command));
+            for (auto detail : last_ack_details_) {
+                detail.packet_index = packet_index;
+                last_command_ack_summary_.details.push_back(detail);
+            }
+            if (ok) {
+                last_command_ack_summary_.confirmed_packets++;
+            }
+        } else if (std::holds_alternative<DelayCommand>(command)) {
+            const auto& delay = std::get<DelayCommand>(command);
+            std::cout << "rbcpConfig: 执行延时 " << delay.microseconds << " 微秒...\n";
+            usleep(delay.microseconds);
+            ok = true;
+        }
 
         if (!ok) {
-            std::cerr << "rbcpConfig: 命令 #" << (success_count + 1)
+            last_command_ack_summary_.success = false;
+            last_command_ack_summary_.failed_packet_index = packet_index;
+            last_command_ack_summary_.failed_ack_type = last_ack_type_;
+            last_command_ack_summary_.message = last_ack_message_.empty()
+                ? "command failed without ACK detail"
+                : last_ack_message_;
+            std::cerr << "rbcpConfig: 命令 #" << command_index
                       << " 未收到有效确认，停止后续发送。" << std::endl;
             return false;
         }
-        success_count++;
     }
 
-    std::cout << "rbcpConfig: 所有 " << success_count << " 条命令均已确认。" << std::endl;
+    last_command_ack_summary_.success = true;
+    last_command_ack_summary_.message = "all command packets confirmed";
+    std::cout << "rbcpConfig: 所有 " << last_command_ack_summary_.confirmed_packets
+              << " 个命令包均已确认。" << std::endl;
     return true;
 }
 

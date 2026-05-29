@@ -47,6 +47,46 @@ public:
         CLOCK
     };
 
+    struct RegisterReadback {
+        AckType type = AckType::NONE;
+        bool valid = false;
+        bool bcc_ok = true;
+        bool is_read = false;
+        uint16_t tpx4_id = 0;
+        uint16_t address = 0;
+        uint16_t operation = 0;
+        uint8_t status = 0;
+        std::vector<uint32_t> data_words;
+        std::string value_hex;
+        std::string raw_hex;
+        std::string message;
+    };
+
+    struct CommandAckDetail {
+        size_t packet_index = 0;
+        AckType ack_type = AckType::NONE;
+        bool success = false;
+        bool bcc_ok = true;
+        bool is_read = false;
+        uint16_t tpx4_id = 0;
+        uint16_t address = 0;
+        uint16_t operation = 0;
+        uint8_t status = 0;
+        std::string value_hex;
+        std::string raw_hex;
+        std::string message;
+    };
+
+    struct CommandAckSummary {
+        bool success = false;
+        size_t total_packets = 0;
+        size_t confirmed_packets = 0;
+        size_t failed_packet_index = 0;
+        AckType failed_ack_type = AckType::NONE;
+        std::string message;
+        std::vector<CommandAckDetail> details;
+    };
+
     rbcpConfig();
     ~rbcpConfig();
 
@@ -92,6 +132,12 @@ public:
     // UDP 模式下由 UDPClient 接管 recv；用于避免确认等待逻辑再主动 recv 抢事件数据。
     void setExternalReceiverActive(bool active) { external_receiver_active_ = active; }
 
+    bool decodeRegisterReadback(const std::vector<uint8_t>& data,
+                                RegisterReadback& result) const;
+    const CommandAckSummary& getLastCommandAckSummary() const {
+        return last_command_ack_summary_;
+    }
+
 private:
     // 将这些函数作为类的私有成员，以实现更好的封装
     CommandList buildAndPackageCommands(const std::string& deviceName, 
@@ -114,6 +160,7 @@ private:
         bool complete = false;
         bool success = false;
         std::string message;
+        std::vector<CommandAckDetail> details;
     };
 
     AckType getExpectedAckType(const CommandPacket& packet) const;
@@ -134,6 +181,10 @@ private:
     std::mutex ack_mutex_;
     std::condition_variable ack_cv_;
     PendingAck pending_ack_;
+    CommandAckSummary last_command_ack_summary_;
+    std::string last_ack_message_;
+    std::vector<CommandAckDetail> last_ack_details_;
+    AckType last_ack_type_ = AckType::NONE;
     uint32_t ack_timeout_ms_ = 1500;
 
     // 网络参数（来自 config.json 的 udp 段，默认值保留向后兼容）

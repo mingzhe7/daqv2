@@ -7,6 +7,7 @@
 #include <algorithm> // for std::find
 #include <ctime>     // for time()
 #include <iomanip>
+#include <cctype>
 
 // 引入 rapidjson 的相关头文件
 #include "rapidjson/document.h"
@@ -83,6 +84,38 @@ std::string normalizeConfigScalarText(const std::string& raw)
     }
 
     return raw;
+}
+
+std::string lowerCopy(std::string value)
+{
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return value;
+}
+
+bool isAsyncReadRequest(const std::string& request)
+{
+    const std::string lower = lowerCopy(request);
+    if (lower.find("devicectrl=r") != std::string::npos) {
+        return true;
+    }
+
+    const size_t eq_pos = lower.find('=');
+    if (eq_pos == std::string::npos) {
+        return false;
+    }
+    return lower.substr(0, eq_pos) == "r_param";
+}
+
+bool isSuccessResponse(const std::string& response)
+{
+    rapidjson::Document doc;
+    doc.Parse(response.c_str());
+    if (!doc.HasParseError() && doc.IsObject() &&
+        doc.HasMember("status") && doc["status"].IsString()) {
+        return std::string(doc["status"].GetString()) == "success";
+    }
+    return response.find("\"status\":\"success\"") != std::string::npos;
 }
 
 void addScalarToJsonObject(
@@ -290,6 +323,28 @@ void ConfigParser::onReadResult(const std::string& param_name, const std::string
 // --- 实例方法：处理读取结果 ---
 void ConfigParser::handleReadResult(const std::string& param_name, const std::string& value) {
     std::cout << "[ConfigParser] Received read result: " << param_name << " = " << value << std::endl;
+
+    rapidjson::Document direct_response;
+    direct_response.Parse(value.c_str());
+    if (!direct_response.HasParseError() && direct_response.IsObject() &&
+        direct_response.HasMember("status") && direct_response["status"].IsString()) {
+        lock();
+        try {
+            beginGroupPut();
+            pvResponse->put(value);
+            endGroupPut();
+            std::cout << "[ConfigParser] Structured read result written to Response PV: "
+                      << value << std::endl;
+        } catch(const std::exception& e) {
+            std::cerr << "[ConfigParser] Exception while writing structured read result: "
+                      << e.what() << std::endl;
+        }
+        unlock();
+
+        std::lock_guard<std::mutex> lock(m_read_request_mutex);
+        m_pending_read_requests.erase(param_name);
+        return;
+    }
     
     // 构造 JSON 响应
     rapidjson::Document response_doc;
@@ -782,6 +837,7 @@ void ConfigParser::process()
     
     std::string request_str = pvRequest->get();
     std::string response_str;
+    bool should_write_response = true;
 
     if (!m_ros_monitor) {
         response_str = "{\"status\":\"error\", \"message\":\"rosMonitor is not attached.\"}";
@@ -791,7 +847,6 @@ void ConfigParser::process()
         doc.Parse(request_str.c_str());
 
         bool command_was_handled = false;
-        bool is_async_read = false;  // 标记是否为异步读取命令
         
         if (!doc.HasParseError() && doc.IsObject() && doc.HasMember("command") && doc["command"].IsString()) {
             
@@ -846,13 +901,10 @@ void ConfigParser::process()
         if (!command_was_handled) {
             std::cout << "[ConfigParser] Forwarding business logic command to rosMonitor..." << std::endl;
             
-            // 检查是否为读取命令（Devicectrl=r）
-            // 这里简单判断，实际可能需要更复杂的解析
-            if (request_str.find("Devicectrl=r") != std::string::npos || 
-                request_str.find("devicectrl=r") != std::string::npos) {
+            // 读取命令走异步回调：兼容老格式 Devicectrl=r，也支持当前 GUI 的 r_param=...
+            if (isAsyncReadRequest(request_str)) {
                 
                 std::cout << "[ConfigParser] Detected read command, will use async callback" << std::endl;
-                is_async_read = true;
                 
                 // 记录待处理的读取请求
                 {
@@ -865,8 +917,11 @@ void ConfigParser::process()
                                                          ConfigParser::onReadResult, 
                                                          static_cast<void*>(this));
                 
-                // 对于异步读取，立即返回"处理中"的响应
-                if (response_str.empty() || response_str.find("\"status\":\"success\"") == std::string::npos) {
+                // 成功的异步读会在 UDP 回包到达时由 onReadResult 写回真正 value，
+                // 这里不能再用 "submitted" 覆盖它。失败则仍同步写回错误。
+                if (!response_str.empty() && isSuccessResponse(response_str)) {
+                    should_write_response = false;
+                } else if (response_str.empty()) {
                     response_str = "{\"status\":\"pending\", \"message\":\"Read request submitted, result will be delivered via callback.\"}";
                 }
             } else {
@@ -878,16 +933,18 @@ void ConfigParser::process()
         }
     }
 
-    // 将处理结果写回 Response PV（除非是异步读取命令）
-    lock();
-    try {
-        beginGroupPut();
-        pvResponse->put(response_str);
-        endGroupPut();
-    } catch(const std::exception& e) {
-         std::cerr << "Exception in ConfigParser::process while putting response: " << e.what() << std::endl;
+    // 将处理结果写回 Response PV。异步读成功时，真正读回值已由 handleReadResult 写回。
+    if (should_write_response) {
+        lock();
+        try {
+            beginGroupPut();
+            pvResponse->put(response_str);
+            endGroupPut();
+        } catch(const std::exception& e) {
+             std::cerr << "Exception in ConfigParser::process while putting response: " << e.what() << std::endl;
+        }
+        unlock();
     }
-    unlock();
 
     epics::pvDatabase::PVRecord::process();
 }
