@@ -46,7 +46,7 @@ std::string getTopPath() {
 }
 
 std::string getConfigBasePath() {
-    static const std::string base = joinPath(joinPath(getTopPath(), "monitorROSApp"), "src");
+    static const std::string base = joinPath(joinPath(joinPath(getTopPath(), "iocBoot"), "iocmonitorDAQ"), "sequences");
     return base;
 }
 
