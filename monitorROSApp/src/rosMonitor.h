@@ -76,6 +76,7 @@ class rosMonitor : public rosDevice {
         void onUdpDataReceived(const std::vector<uint8_t>& data, const std::string& ip, int port);
 
         void fetchAndUpdateGuiCommands();
+        void loadSequencesFromManifest();
     private:
         //tcpClient *pTCP;
         std::string conf;

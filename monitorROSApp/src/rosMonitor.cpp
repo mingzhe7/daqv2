@@ -23,6 +23,8 @@
 #include <iomanip>
 #include <unistd.h>
 #include <limits.h>
+#include <fstream>
+#include <set>
 using namespace std;
 
 namespace {
@@ -927,18 +929,7 @@ int rosMonitor::init(void* ret, void* param[]) {
     rosDevice::init();
     cout << "monitor init" << endl;
    // pConfig->loadConfig("daq", conf);
-    pConfig->loadConfigFile(getConfigFilePath("TPX_Init.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("regmap.json"), "Device1");
-
-    pConfig->loadConfigFile(getConfigFilePath("CLK.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("reg.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("dataDriver.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("Testpulse.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("pixConfig.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("regnet.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("regset.json"), "Device1");
-    pConfig->loadConfigFile(getConfigFilePath("regT0time.json"), "Device1");
-    fetchAndUpdateGuiCommands();
+    loadSequencesFromManifest();
     if(param == NULL || param[0] == NULL) {
         cout << "monitor init param is NULL, return." << endl;
         
@@ -1021,6 +1012,88 @@ void rosMonitor::fetchAndUpdateGuiCommands() {
     }
 
     // GUI stripped: skip command list update
+}
+// 按序列清单(manifest.json)加载参考数据与序列文件，并做启动自校验。
+// 校验为内联集合比对：清单声明的命令路径 vs 内存中真实存在的命令；
+// 失配仅告警，不阻塞启动，避免单个文件问题导致 IOC 无法拉起。
+void rosMonitor::loadSequencesFromManifest() {
+    const std::string device = "Device1";
+    const std::string manifestPath = getConfigFilePath("manifest.json");
+
+    std::ifstream in(manifestPath);
+    if (!in.is_open()) {
+        std::cerr << "[manifest][ERROR] 无法打开序列清单: " << manifestPath << std::endl;
+        return;
+    }
+    std::string text((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+    in.close();
+
+    rapidjson::Document doc;
+    doc.Parse(text.c_str());
+    if (doc.HasParseError() || !doc.IsObject()) {
+        std::cerr << "[manifest][ERROR] 清单解析失败: " << manifestPath << std::endl;
+        return;
+    }
+
+    // 1) 参考数据：加载进内存但不进下拉
+    if (doc.HasMember("reference_files") && doc["reference_files"].IsArray()) {
+        for (auto& v : doc["reference_files"].GetArray()) {
+            if (!v.IsString()) continue;
+            const std::string fname = v.GetString();
+            try {
+                pConfig->loadConfigFile(getConfigFilePath(fname), device);
+            } catch (const std::exception& e) {
+                std::cerr << "[manifest][ERROR] 参考文件加载失败 " << fname
+                          << ": " << e.what() << std::endl;
+            }
+        }
+    }
+
+    // 2) 序列文件：逐个加载，收集声明的命令路径
+    std::vector<std::string> declared;
+    if (doc.HasMember("sequences") && doc["sequences"].IsArray()) {
+        for (auto& item : doc["sequences"].GetArray()) {
+            if (!item.IsObject()) continue;
+            if (!item.HasMember("file") || !item["file"].IsString()) continue;
+            const std::string fname = item["file"].GetString();
+            try {
+                pConfig->loadConfigFile(getConfigFilePath(fname), device);
+            } catch (const std::exception& e) {
+                std::cerr << "[manifest][ERROR] 序列文件加载失败 " << fname
+                          << ": " << e.what() << std::endl;
+                continue;
+            }
+            if (item.HasMember("path") && item["path"].IsString()) {
+                declared.push_back(item["path"].GetString());
+            }
+        }
+    }
+
+    // 3) 启动自校验：清单声明 vs 内存真实命令（内联比对）
+    std::vector<std::string> actual = pConfig->getCommandList(device);
+    std::set<std::string> actualSet(actual.begin(), actual.end());
+    std::set<std::string> declaredSet(declared.begin(), declared.end());
+
+    int validCnt = 0, missingCnt = 0, orphanCnt = 0;
+    for (const auto& d : declared) {
+        if (actualSet.count(d)) {
+            ++validCnt;
+        } else {
+            ++missingCnt;
+            std::cerr << "[manifest][ERROR] 声明但未加载成功(失配): " << d << std::endl;
+        }
+    }
+    for (const auto& a : actual) {
+        if (!declaredSet.count(a)) {
+            ++orphanCnt;
+            std::cout << "[manifest][INFO] 内存有但清单未声明(孤儿): " << a << std::endl;
+        }
+    }
+    std::cout << "[manifest] 清单 " << declared.size()
+              << " 条，有效 " << validCnt
+              << " 条，失配 " << missingCnt
+              << " 条，孤儿 " << orphanCnt << " 条" << std::endl;
 }
 int rosMonitor::configure(void* ret, void* param[]) {
     cout << "monitor configure" << endl;
