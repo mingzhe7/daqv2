@@ -10,11 +10,21 @@
 static constexpr uint64_t TPX4_DATA_HEADER      = 0xa0a0a0a0b0b0b0b0ULL;
 static constexpr uint64_t TPX4_LASTROUND_HEADER = 0xc0c0c0c0d0d0d0d0ULL;
 static constexpr uint64_t PACKET_END_MAGIC      = 0xe0e0e0e0f0f0f0f0ULL;
+static constexpr uint64_t QT_PACKET_END_MAGIC   = 0xe0e0e0e0ccddeeffULL;
 
 // === UDPClient 分流判断的纯函数版 ===
 enum class Route { TPX4_DATA, RBCP_RESPONSE };
 static Route classify(const std::vector<uint8_t>& buf) {
     if (buf.size() < 8) return Route::RBCP_RESPONSE;
+    if (buf.size() >= 56 &&
+        buf[0] == 0xc0 && buf[1] == 0xc0 && buf[2] == 0xc0 && buf[3] == 0xc0 &&
+        buf[4] == 0xd0 && buf[5] == 0xd0 && buf[6] == 0xd0 && buf[7] == 0xd0 &&
+        buf[buf.size() - 8] == 0xe0 && buf[buf.size() - 7] == 0xe0 &&
+        buf[buf.size() - 6] == 0xe0 && buf[buf.size() - 5] == 0xe0 &&
+        buf[buf.size() - 4] == 0xcc && buf[buf.size() - 3] == 0xdd &&
+        buf[buf.size() - 2] == 0xee && buf[buf.size() - 1] == 0xff) {
+        return Route::TPX4_DATA;
+    }
     uint64_t head;
     std::memcpy(&head, buf.data(), sizeof(head));
     if (head == TPX4_DATA_HEADER || head == TPX4_LASTROUND_HEADER)
@@ -32,6 +42,19 @@ static uint32_t computePacketSize(const uint8_t* header40) {
 static std::vector<uint8_t> makeWithHead(uint64_t head, size_t total) {
     std::vector<uint8_t> v(total, 0);
     std::memcpy(v.data(), &head, sizeof(head));
+    return v;
+}
+
+static std::vector<uint8_t> makeQtLastEmptyEvent() {
+    std::vector<uint8_t> v = {
+        0xc0, 0xc0, 0xc0, 0xc0, 0xd0, 0xd0, 0xd0, 0xd0,
+        0, 0, 0, 0, 0, 0, 3, 0,
+        0, 0, 0, 0x48, 0, 0, 0, 0,
+        0, 0, 0, 0, 0x03, 0, 0, 0x80,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0x48, 0, 0, 0, 0,
+        0xe0, 0xe0, 0xe0, 0xe0, 0xcc, 0xdd, 0xee, 0xff,
+    };
     return v;
 }
 
@@ -56,6 +79,10 @@ int main() {
     sizeField = 0;
     std::memcpy(hdr + 32, &sizeField, sizeof(sizeField));
     assert(computePacketSize(hdr) == 56);
+
+    // 6) Qt/硬件格式：c0c0c0c0 d0d0d0d0 ... e0e0e0e0 ccddeeff 也是 TPX4 event
+    assert(classify(makeQtLastEmptyEvent()) == Route::TPX4_DATA);
+    assert(QT_PACKET_END_MAGIC == 0xe0e0e0e0ccddeeffULL);
 
     std::cout << "test_udp_parse: ALL PASS" << std::endl;
     return 0;

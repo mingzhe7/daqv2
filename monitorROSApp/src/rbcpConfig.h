@@ -81,6 +81,7 @@ public:
         bool success = false;
         size_t total_packets = 0;
         size_t confirmed_packets = 0;
+        size_t timed_out_packets = 0;
         size_t failed_packet_index = 0;
         AckType failed_ack_type = AckType::NONE;
         std::string message;
@@ -106,11 +107,12 @@ public:
     int writeRegisterDirect(uint16_t address, uint32_t data, bool isRead = false);
     int writeClockRegisterDirect(uint16_t address, uint8_t data);
     int writeTPX4RegisterByName(const std::string& deviceName, const std::string& registerName, const std::string& value);
+    int writeTPX4RegisterDirect(uint16_t address, const std::string& value, bool isRead = false, size_t payloadBytes = 4);
     
     // 读寄存器的接口
     int readRegisterByName(const std::string& deviceName, const std::string& registerName);
     int readTPX4RegisterByName(const std::string& deviceName, const std::string& registerName);
-    // 自动选择寄存器类型（根据寄存器定义自动判断 TPX4/普通）
+    // 兼容旧 read/write 命令的自动选择接口；GUI 当前改为显式类型，不再调用这里。
     int readRegisterAuto(const std::string& deviceName, const std::string& registerName);
     int writeRegisterAuto(const std::string& deviceName, const std::string& registerName, const std::string& value);
 
@@ -150,6 +152,7 @@ private:
     bool sendCommandPacketWithAck(const CommandPacket& packet);
     void dispatchReceivedPacket(const std::vector<uint8_t>& data,
                                 const std::string& ip, int port);
+    void handleAckFrames(const std::vector<uint8_t>& data);
     void handleAckPacket(const std::vector<uint8_t>& data);
     bool waitForPendingAck(bool allowDirectReceive);
 

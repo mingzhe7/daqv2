@@ -4,7 +4,86 @@
 #include <chrono>
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 #include <sys/socket.h>
+
+namespace {
+
+constexpr uint64_t kTpx4DataHeader = 0xa0a0a0a0b0b0b0b0ULL;
+constexpr uint64_t kTpx4LastRoundHeader = 0xc0c0c0c0d0d0d0d0ULL;
+
+uint32_t readU32Be(const uint8_t* data) {
+    return (static_cast<uint32_t>(data[0]) << 24) |
+           (static_cast<uint32_t>(data[1]) << 16) |
+           (static_cast<uint32_t>(data[2]) << 8) |
+           static_cast<uint32_t>(data[3]);
+}
+
+void appendU64Host(std::vector<uint8_t>& out, uint64_t value) {
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&value);
+    out.insert(out.end(), bytes, bytes + sizeof(value));
+}
+
+bool isTpx4EventPacket(const std::vector<uint8_t>& packet, bool& isLast) {
+    isLast = false;
+    if (packet.size() < 56 || (packet.size() % 4) != 0) {
+        return false;
+    }
+
+    const uint32_t head0 = readU32Be(packet.data());
+    const uint32_t head1 = readU32Be(packet.data() + 4);
+    if (head0 == 0xa0a0a0a0 && head1 == 0xb0b0b0b0) {
+        return true;
+    }
+    if (head0 == 0xc0c0c0c0 && head1 == 0xd0d0d0d0) {
+        isLast = true;
+        return true;
+    }
+    return false;
+}
+
+bool convertQtEventPacketToIocPacket(const std::vector<uint8_t>& in,
+                                     std::vector<uint8_t>& out,
+                                     bool& isEmptyPayload) {
+    bool isLast = false;
+    if (!isTpx4EventPacket(in, isLast)) {
+        return false;
+    }
+    if (in.size() < 56) {
+        return false;
+    }
+
+    const size_t wordCount = in.size() / 4;
+    const uint32_t tail0 = readU32Be(in.data() + in.size() - 8);
+    const uint32_t tail1 = readU32Be(in.data() + in.size() - 4);
+    if (tail0 != 0xe0e0e0e0 || tail1 != 0xccddeeff) {
+        return false;
+    }
+
+    const uint32_t sizeWord = readU32Be(in.data() + 36);
+    const size_t dataWordCount32 = static_cast<size_t>(sizeWord) * 2;
+    const size_t expectedWords32 = 2 + 8 + dataWordCount32 + 2 + 2;
+    if (expectedWords32 > wordCount) {
+        return false;
+    }
+
+    isEmptyPayload = (sizeWord == 0);
+    out.clear();
+    out.reserve(expectedWords32 * 4);
+
+    const uint64_t header = isLast ? kTpx4LastRoundHeader : kTpx4DataHeader;
+    appendU64Host(out, header);
+
+    for (size_t wordIndex = 2; wordIndex < expectedWords32; wordIndex += 2) {
+        const uint64_t high = readU32Be(in.data() + wordIndex * 4);
+        const uint64_t low = readU32Be(in.data() + (wordIndex + 1) * 4);
+        appendU64Host(out, (high << 32) | low);
+    }
+
+    return true;
+}
+
+} // namespace
 
 UDPClient::UDPClient(std::vector<dataRing*>* pRings,
                      rbcpConfig*             pRbcp_,
@@ -39,7 +118,9 @@ void UDPClient::start() {
 
     runCtrl = true;
     recvThread = std::thread(&UDPClient::runRecvLoop, this);
-    std::cout << "[UDPClient] started" << std::endl;
+    std::cout << "[UDPClient] started, recv local port " << cfg.localListenPort
+              << ", control target " << cfg.targetIp << ":" << cfg.targetPort
+              << std::endl;
 }
 
 void UDPClient::stop() {
@@ -49,7 +130,9 @@ void UDPClient::stop() {
     std::cout << "[UDPClient] stopped. bytes=" << m_bytes
               << " datagrams=" << m_datagrams
               << " ringFails=" << m_ringFails
-              << " rbcpResponses=" << m_rbcp << std::endl;
+              << " rbcpResponses=" << m_rbcp
+              << " emptyEvents=" << m_emptyEvents
+              << " badEvents=" << m_badEvents << std::endl;
 }
 
 void UDPClient::runRecvLoop() {
@@ -68,16 +151,57 @@ void UDPClient::runRecvLoop() {
             continue;
         }
 
-        // magic 分流（基于报文前 8 字节）
+        bool isEmptyPayload = false;
+        std::vector<uint8_t> iocPacket;
+        if (convertQtEventPacketToIocPacket(buf, iocPacket, isEmptyPayload)) {
+            if (isEmptyPayload) {
+                m_emptyEvents += 1;
+                if (m_emptyEvents.load() <= 10) {
+                    std::cout << "[UDPClient] received empty TPX4 event datagram, bytes="
+                              << n << std::endl;
+                }
+                continue;
+            }
+            void* wp = ring->getWrite(static_cast<unsigned>(iocPacket.size()));
+            if (wp) {
+                std::memcpy(wp, iocPacket.data(), iocPacket.size());
+                ring->afterWrite(static_cast<unsigned>(iocPacket.size()));
+                m_bytes      += iocPacket.size();
+                m_datagrams  += 1;
+            } else {
+                m_ringFails += 1;
+            }
+            continue;
+        }
+
+        bool looksLikeEvent = false;
         if (n >= 8) {
+            bool isLast = false;
+            looksLikeEvent = isTpx4EventPacket(buf, isLast);
+            if (!looksLikeEvent) {
+                uint64_t head;
+                std::memcpy(&head, buf.data(), sizeof(head));
+                if (head == TPX4_DATA_HEADER || head == TPX4_LASTROUND_HEADER) {
+                    looksLikeEvent = true;
+                }
+            }
+            if (looksLikeEvent) {
+                m_badEvents += 1;
+                if (m_badEvents.load() <= 10) {
+                    std::cerr << "[UDPClient] dropped malformed TPX4 event datagram, bytes="
+                              << n << std::endl;
+                }
+                continue;
+            }
+
             uint64_t head;
             std::memcpy(&head, buf.data(), sizeof(head));
             if (head == TPX4_DATA_HEADER || head == TPX4_LASTROUND_HEADER) {
-                void* wp = ring->getWrite(static_cast<unsigned>(n));
+                void* wp = ring->getWrite(static_cast<unsigned>(buf.size()));
                 if (wp) {
-                    std::memcpy(wp, buf.data(), n);
-                    ring->afterWrite(static_cast<unsigned>(n));
-                    m_bytes      += n;
+                    std::memcpy(wp, buf.data(), buf.size());
+                    ring->afterWrite(static_cast<unsigned>(buf.size()));
+                    m_bytes      += buf.size();
                     m_datagrams  += 1;
                 } else {
                     m_ringFails += 1;

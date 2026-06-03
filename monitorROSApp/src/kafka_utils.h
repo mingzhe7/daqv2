@@ -19,4 +19,11 @@ public:
 
 extern GlobalDeliveryReportCb ex_dr_cb;
 
+class SilentKafkaEventCb : public RdKafka::EventCb {
+public:
+    void event_cb(RdKafka::Event& event) override;
+};
+
+extern SilentKafkaEventCb silent_kafka_event_cb;
+
 #endif // KAFKA_UTILS_H

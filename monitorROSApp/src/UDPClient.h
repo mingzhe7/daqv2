@@ -53,10 +53,14 @@ private:
     std::thread             recvThread;
     std::atomic<bool>       runCtrl{false};
     std::atomic<uint64_t>   m_bytes{0}, m_datagrams{0}, m_ringFails{0}, m_rbcp{0};
+    std::atomic<uint64_t>   m_emptyEvents{0};
+    std::atomic<uint64_t>   m_badEvents{0};
 
-    // 与 dataPacker 同一约定，必须保持一致
+    // Internal IOC packet words are host-order uint64_t values. Hardware UDP
+    // packets arrive as big-endian 32-bit words, matching the Qt decoder.
     static constexpr uint64_t TPX4_DATA_HEADER      = 0xa0a0a0a0b0b0b0b0ULL;
     static constexpr uint64_t TPX4_LASTROUND_HEADER = 0xc0c0c0c0d0d0d0d0ULL;
+    static constexpr uint64_t PACKET_END_MAGIC      = 0xe0e0e0e0ccddeeffULL;
 };
 
 #endif // UDPCLIENT_H

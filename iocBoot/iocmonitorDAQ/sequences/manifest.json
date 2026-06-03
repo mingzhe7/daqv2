@@ -1,12 +1,14 @@
 {
   "device": "Device1",
   "sequences": [
-    { "name": "TPX4 初始化", "path": "Device1.TPX-1111.Init",      "file": "TPX_Init.json" },
+    { "name": "TPX4 初始化", "path": "Device1.TPX-0001.Init",      "file": "TPX_Init.json" },
     { "name": "时钟初始化",   "path": "Device1.CLK.Init",           "file": "CLK.json" },
     { "name": "寄存器初始化", "path": "Device1.Reg.Init",           "file": "reg.json" },
-    { "name": "数据驱动",     "path": "Device1.TPX-1111.Driver",    "file": "dataDriver.json" },
-    { "name": "测试脉冲",     "path": "Device1.TPX-1111.Pulse",     "file": "Testpulse.json" },
-    { "name": "像素配置",     "path": "Device1.TPX-1111.PixConfig", "file": "pixConfig.json" },
+    { "name": "数据驱动",     "path": "Device1.TPX-0001.Driver",    "file": "dataDriver.json" },
+    { "name": "测试脉冲",     "path": "Device1.TPX-0001.Pulse",     "file": "Testpulse.json" },
+    { "name": "QT SFP输出",    "path": "Device1.Reg.SFP_QT",         "file": "TestPulse_QT_col0.json" },
+    { "name": "QT测试脉冲col0","path": "Device1.TPX-0001.PulseQTCol0", "file": "TestPulse_QT_col0.json" },
+    { "name": "像素配置",     "path": "Device1.TPX-0001.PixConfig", "file": "pixConfig.json" },
     { "name": "网络初始化",   "path": "Device1.Reg.NetInit",        "file": "regnet.json" },
     { "name": "SFP 配置",     "path": "Device1.Reg.SFP",            "file": "regset.json" },
     { "name": "T0 时间",      "path": "Device1.Reg.T0Time",         "file": "regT0time.json" }

@@ -50,7 +50,6 @@ rawProducer::~rawProducer() {
 
 // 初始化资源
 int rawProducer::init() {
-    cout << "rawProducer::init()" << endl;
     // 因为包含了 flatbuffers/flatbuffers.h，所以 new 可以看到完整类型
     builder = new flatbuffers::FlatBufferBuilder(RAWBUFFER);
     return 0;
@@ -58,13 +57,8 @@ int rawProducer::init() {
 
 // 释放资源
 int rawProducer::release() {
-    cout << "rawProducer::release()" << endl;
     if (producer && producer->outq_len() > 0) {
-        std::cerr << "% Flushing final raw messages..." << std::endl;
         producer->flush(5000);
-        if (producer->outq_len() > 0) {
-            std::cerr << "% " << producer->outq_len() << " message(s) were not delivered" << std::endl;
-        }
     }
     delete builder;
     builder = nullptr;
@@ -73,8 +67,6 @@ int rawProducer::release() {
 
 // 配置 Kafka 连接
 int rawProducer::configure() {
-    cout << "rawProducer::configure()" << endl;
-
     // 从配置管理器获取 Kafka 服务器地址
     tmpString = "";
     pConfig->getParamString(0, "BrokerIP", tmpString);
@@ -84,14 +76,14 @@ int rawProducer::configure() {
     tmpString = "";
     pConfig->getParamString(0, "RawTopic", tmpString);
     topic = tmpString.empty() ? RAWTOPIC : tmpString;
-        
-    cout << "rawProducer params -> Brokers: " << brokers << ", RawTopic: " << topic << endl;
 
     conf = RdKafka::Conf::create(RdKafka::Conf::CONF_GLOBAL);
     if(conf->set("bootstrap.servers", brokers, errstr) != RdKafka::Conf::CONF_OK) {
         std::cerr << "Kafka Conf Error: " << errstr << std::endl;
         return -1;
     }
+    conf->set("event_cb", &silent_kafka_event_cb, errstr);
+    conf->set("log_level", "0", errstr);
 
     if(conf->set("dr_cb", &ex_dr_cb, errstr) != RdKafka::Conf::CONF_OK) {
         std::cerr << "Kafka Conf Error: " << errstr << std::endl;
@@ -114,7 +106,6 @@ int rawProducer::configure() {
 
 // 退出时清理
 int rawProducer::exit() {
-    cout << "rawProducer::exit()" << endl;
     delete producer;
     delete conf;
     producer = nullptr;
@@ -123,7 +114,6 @@ int rawProducer::exit() {
 }
 
 int rawProducer::start() {
-    cout << "rawProducer is a passive tool in Model B, start() does nothing." << endl;
     return 0;
 }
 
@@ -132,11 +122,7 @@ int rawProducer::stop() {
 }
 
 void rawProducer::setKafkaEnabled(bool enabled) {
-    bool previous = m_kafkaEnabled.exchange(enabled);
-    if (previous != enabled) {
-        std::cout << "[rawProducer] Kafka output "
-                  << (enabled ? "enabled" : "disabled") << std::endl;
-    }
+    m_kafkaEnabled.exchange(enabled);
 }
 
 bool rawProducer::isKafkaEnabled() const {
@@ -182,7 +168,7 @@ int rawProducer::processDataBlock(void** pBar) {
         builder->Finish(o_RawData);
         
         if (sendMessage() != 0) {
-            std::cerr << "rawProducer::processDataBlock Error: Failed to send message for PID " << pid << std::endl;
+            return -1;
         }
         currentOffset += packetSize;
     }
@@ -221,7 +207,6 @@ retry: // goto 标签，用于在队列满时重试
     );
 
     if (err != RdKafka::ERR_NO_ERROR) {
-        std::cerr << "% Failed to produce to topic " << topic << ": " << RdKafka::err2str(err) << std::endl;
         if (err == RdKafka::ERR__QUEUE_FULL) {
             // 如果内部队列满了，等待一段时间让消息发送出去，然后重试
             producer->poll(1000);

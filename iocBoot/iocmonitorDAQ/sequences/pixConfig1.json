@@ -1,0 +1,138 @@
+{
+  "cata": "TPX-0001",
+  "PixConfig": {
+    "index1": {
+      "BroadcastEnableBot3": {
+        "ALL": "FFFF"
+      }
+    },
+    "index2": {
+      "BroadcastEnableBot4": {
+        "ALL": "FFFF"
+      }
+    },
+    "index3": {
+      "BroadcastEnableBot5": {
+        "ALL": "FFFF"
+      }
+    },
+    "index4": {
+      "BroadcastEnableBot6": {
+        "ALL": "FFFF"
+      }
+    },
+    "index5": {
+      "BroadcastEnableBot7": {
+        "ALL": "FFFF"
+      }
+    },
+    "index6": {
+      "BroadcastEnableBot8": {
+        "ALL": "FFFF"
+      }
+    },
+    "index7": {
+      "BroadcastEnableBot9": {
+        "ALL": "FFFF"
+      }
+    },
+    "index8": {
+      "BroadcastEnableBot10": {
+        "ALL": "FFFF"
+      }
+    },
+    "index9": {
+      "BroadcastEnableBot11": {
+        "ALL": "FFFF"
+      }
+    },
+    "index10": {
+      "BroadcastEnableBot12": {
+        "ALL": "FFFF"
+      }
+    },
+    "index11": {
+      "BroadcastEnableBot13": {
+        "ALL": "FFFF"
+      }
+    },
+    "index12": {
+      "BroadcastEnableTop0": {
+        "ALL": "FFFF"
+      }
+    },
+    "index13": {
+      "BroadcastEnableTop1": {
+        "ALL": "FFFF"
+      }
+    },
+    "index14": {
+      "BroadcastEnableTop2": {
+        "ALL": "FFFF"
+      }
+    },
+    "index15": {
+      "BroadcastEnableTop3": {
+        "ALL": "FFFF"
+      }
+    },
+    "index16": {
+      "BroadcastEnableTop4": {
+        "ALL": "FFFF"
+      }
+    },
+    "index17": {
+      "BroadcastEnableTop5": {
+        "ALL": "FFFF"
+      }
+    },
+    "index18": {
+      "BroadcastEnableTop6": {
+        "ALL": "FFFF"
+      }
+    },
+    "index19": {
+      "BroadcastEnableTop7": {
+        "ALL": "FFFF"
+      }
+    },
+    "index20": {
+      "BroadcastEnableTop8": {
+        "ALL": "FFFF"
+      }
+    },
+    "index21": {
+      "BroadcastEnableTop9": {
+        "ALL": "FFFF"
+      }
+    },
+    "index22": {
+      "BroadcastEnableTop10": {
+        "ALL": "FFFF"
+      }
+    },
+    "index23": {
+      "BroadcastEnableTop11": {
+        "ALL": "FFFF"
+      }
+    },
+    "index24": {
+      "BroadcastEnableTop12": {
+        "ALL": "FFFF"
+      }
+    },
+    "index25": {
+      "BroadcastEnableTop13": {
+        "ALL": "FFFF"
+      }
+    },
+    "index26": {
+      "PixelBroadcastWriteRegister": {
+        "pixel1_dac_bits": 0,
+        "pixel1_power_enable": 1,
+        "pixel1_tp_enable": 1,
+        "pixel1_mask_bit": 0
+      }
+    }
+  }
+}

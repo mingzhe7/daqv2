@@ -1,4 +1,4 @@
-{      "cata": "TPX-1111",
+{      "cata": "TPX-0001",
         "Driver": {
                 "index1": {
                     "Pixel_matrix_configuration": {
@@ -14,101 +14,141 @@
                     }
                 },
                 "index2": {
-                    "Output_control_bottom": {
-                    "rst_output_block": 0,
-                    "reverse_bits": 0,
-                    "speed_div_log2": 0
+                    "Router_top0": {
+                    "ALL": "0808"
                     }
                 },
                 "index3": {
+                    "Router_top1": {
+                    "ALL": "0808"
+                    }
+                },
+                "index4": {
+                    "Router_top2": {
+                    "ALL": "0808"
+                    }
+                },
+                "index5": {
+                    "Router_top3": {
+                    "ALL": "0808"
+                    }
+                },
+                "index6": {
+                    "Router_bottom0": {
+                    "ALL": "0808"
+                    }
+                },
+                "index7": {
+                    "Router_bottom1": {
+                    "ALL": "0808"
+                    }
+                },
+                "index8": {
+                    "Router_bottom2": {
+                    "ALL": "0808"
+                    }
+                },
+                "index9": {
+                    "Router_bottom3": {
+                    "ALL": "0808"
+                    }
+                },
+                "index10": {
+                    "Output_control_bottom": {
+                    "rst_output_block": 0,
+                    "reverse_bits": 0,
+                    "speed_div_log2": 0
+                    }
+                },
+                "index11": {
                     "Output_control_top": {
                     "rst_output_block": 0,
                     "reverse_bits": 0,
                     "speed_div_log2": 0
                     }
                 },
-                "index4": {
+                "index12": {
                     "GWT_config_bottom_DLL": {
                     "rst_fifo_gwt": 0,
                     "rst_vcntr_vdd_DLL": 0,
                     "CP_cur": 4,
                     "dllConfirmCountSelect": 0,
                     "Threshold_for_DLL_Lock": 32
-                    }
-                },
-                "index5": {
-                    "GWT_config_top_DLL": {
-                    "rst_fifo_gwt": 0,
-                    "rst_vcntr_vdd_DLL": 0,
-                    "CP_cur": 4,
-                    "dllConfirmCountSelect": 0,
-                    "Threshold_for_DLL_Lock": 32
-                    }
-                },
-                "index6": {
-                    "Output_control_bottom": {
-                    "rst_output_block": 0,
-                    "reverse_bits": 0,
-                    "speed_div_log2": 2
-                    }
-                },
-                "index7": {
-                    "Output_control_top": {
-                    "rst_output_block": 0,
-                    "reverse_bits": 0,
-                    "speed_div_log2": 2
-                    }
-                },
-                "index8": {
-                    "GWT_config_bottom": {
-                    "high_BW_en": 0,
-                    "start_up_en": 0,
-                    "GWT_en": 1,
-                    "en_pll": 1
-                    }
-                },
-                "index9": {
-                    "GWT_config_top": {
-                    "high_BW_en": 0,
-                    "start_up_en": 0,
-                    "GWT_en": 1,
-                    "en_pll": 1
-                    }
-                },
-                "index10": {
-                    "GWT_config_bottom_PLL": {
-                    "res_PLL": 14,
-                    "icp_PLL": 5,
-                    "adj_cp_PLL": 0,
-                    "adj_vco_PLL": 0,
-                    "cap_small_PLL": 1,
-                    "cap_large_PLL": 3,
-                    "rst_vcntr_vdd_PLL": 1
-                    }
-                },
-                "index11": {
-                    "GWT_config_top_PLL": {
-                    "res_PLL": 14,
-                    "icp_PLL": 5,
-                    "adj_cp_PLL": 0,
-                    "adj_vco_PLL": 0,
-                    "cap_small_PLL": 1,
-                    "cap_large_PLL": 3,
-                    "rst_vcntr_vdd_PLL": 1
-                    }
-                },
-                "index12": {
-                    "GWT_config_bottom_PLL": {
-                    "res_PLL": 14,
-                    "icp_PLL": 5,
-                    "adj_cp_PLL": 0,
-                    "adj_vco_PLL": 0,
-                    "cap_small_PLL": 1,
-                    "cap_large_PLL": 3,
-                    "rst_vcntr_vdd_PLL": 0
                     }
                 },
                 "index13": {
+                    "GWT_config_top_DLL": {
+                    "rst_fifo_gwt": 0,
+                    "rst_vcntr_vdd_DLL": 0,
+                    "CP_cur": 4,
+                    "dllConfirmCountSelect": 0,
+                    "Threshold_for_DLL_Lock": 32
+                    }
+                },
+                "index14": {
+                    "Output_control_bottom": {
+                    "rst_output_block": 0,
+                    "reverse_bits": 0,
+                    "speed_div_log2": 1
+                    }
+                },
+                "index15": {
+                    "Output_control_top": {
+                    "rst_output_block": 0,
+                    "reverse_bits": 0,
+                    "speed_div_log2": 1
+                    }
+                },
+                "index16": {
+                    "GWT_config_bottom": {
+                    "high_BW_en": 0,
+                    "start_up_en": 0,
+                    "GWT_en": 8,
+                    "en_pll": 8
+                    }
+                },
+                "index17": {
+                    "GWT_config_top": {
+                    "high_BW_en": 0,
+                    "start_up_en": 0,
+                    "GWT_en": 8,
+                    "en_pll": 8
+                    }
+                },
+                "index18": {
+                    "GWT_config_bottom_PLL": {
+                    "res_PLL": 14,
+                    "icp_PLL": 5,
+                    "adj_cp_PLL": 0,
+                    "adj_vco_PLL": 0,
+                    "cap_small_PLL": 1,
+                    "cap_large_PLL": 3,
+                    "rst_vcntr_vdd_PLL": 8
+                    }
+                },
+                "index19": {
+                    "GWT_config_top_PLL": {
+                    "res_PLL": 14,
+                    "icp_PLL": 5,
+                    "adj_cp_PLL": 0,
+                    "adj_vco_PLL": 0,
+                    "cap_small_PLL": 1,
+                    "cap_large_PLL": 3,
+                    "rst_vcntr_vdd_PLL": 8
+                    }
+                },
+                "index20": {
+                    "GWT_config_bottom_PLL": {
+                    "res_PLL": 14,
+                    "icp_PLL": 5,
+                    "adj_cp_PLL": 0,
+                    "adj_vco_PLL": 0,
+                    "cap_small_PLL": 1,
+                    "cap_large_PLL": 3,
+                    "rst_vcntr_vdd_PLL": 0
+                    }
+                },
+                "index21": {
                     "GWT_config_top_PLL": {
                     "res_PLL": 14,
                     "icp_PLL": 5,
@@ -119,25 +159,25 @@
                     "rst_vcntr_vdd_PLL": 0
                     }
                 },
-                "index14": {
+                "index22": {
                     "GWT_config_bottom_DLL": {
                     "rst_fifo_gwt": 0,
-                    "rst_vcntr_vdd_DLL": 1,
+                    "rst_vcntr_vdd_DLL": 8,
                     "CP_cur": 4,
                     "dllConfirmCountSelect": 0,
                     "Threshold_for_DLL_Lock": 32
                     }
                 },
-                "index15": {
+                "index23": {
                     "GWT_config_top_DLL": {
                     "rst_fifo_gwt": 0,
-                    "rst_vcntr_vdd_DLL": 1,
+                    "rst_vcntr_vdd_DLL": 8,
                     "CP_cur": 4,
                     "dllConfirmCountSelect": 0,
                     "Threshold_for_DLL_Lock": 32
                     }
                 },
-                "index16": {
+                "index24": {
                     "GWT_config_bottom_DLL": {
                     "rst_fifo_gwt": 0,
                     "rst_vcntr_vdd_DLL": 0,
@@ -146,7 +186,7 @@
                     "Threshold_for_DLL_Lock": 32
                     }
                 },                         
-                "index17": {
+                "index25": {
                     "GWT_config_top_DLL": {
                     "rst_fifo_gwt": 0,
                     "rst_vcntr_vdd_DLL": 0,
@@ -155,60 +195,60 @@
                     "Threshold_for_DLL_Lock": 32
                     }
                 },
-                "index18": {
+                "index26": {
                    "GWT_config_top": {
                         "high_BW_en": 0,
-                        "start_up_en": 1,
-                        "GWT_en":1,
-                        "en_pll": 1
+                        "start_up_en": 8,
+                        "GWT_en":8,
+                        "en_pll": 8
                 }
                 },
-                "index19": {
+                "index27": {
                    "GWT_config_bottom": {
                         "high_BW_en": 0,
-                        "start_up_en": 1,
-                        "GWT_en":1,
-                        "en_pll": 1
+                        "start_up_en": 8,
+                        "GWT_en":8,
+                        "en_pll": 8
                 }
                 },
-                "index20": {
+                "index28": {
                     "Output_control_bottom": {
-                    "rst_output_block": 1,
+                    "rst_output_block": 8,
                     "reverse_bits": 0,
-                    "speed_div_log2": 2
+                    "speed_div_log2": 1
                     }
                 },
-                "index21": {
+                "index29": {
                     "Output_control_top": {
-                    "rst_output_block": 1,
+                    "rst_output_block": 8,
                     "reverse_bits": 0,
-                    "speed_div_log2": 2
+                    "speed_div_log2": 1
                     }
                 },
-                "index22": {
+                "index30": {
                     "GWT_config_bottom_DLL": {
-                    "rst_fifo_gwt": 1,
+                    "rst_fifo_gwt": 8,
                     "rst_vcntr_vdd_DLL": 0,
                     "CP_cur": 4,
                     "dllConfirmCountSelect": 0,
                     "Threshold_for_DLL_Lock": 32
                     }
                 },
-                "index23": {
+                "index31": {
                     "GWT_config_top_DLL": {
-                    "rst_fifo_gwt": 1,
+                    "rst_fifo_gwt": 8,
                     "rst_vcntr_vdd_DLL": 0,
                     "CP_cur": 4,
                     "dllConfirmCountSelect": 0,
                     "Threshold_for_DLL_Lock": 32
                     }
                 },
-                "index24": {
+                "index32": {
                     "Readout_control_top": {
                     "ALL": "0201"
                     }
                 },
-                "index25": {
+                "index33": {
                     "Readout_control_bottom": {
                     "ALL": "0201"
                     }

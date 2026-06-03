@@ -20,11 +20,14 @@
 #include "ParsedData.h"
 #include <cstdlib>
 #include <sstream>
+#include <algorithm>
+#include <cctype>
 #include <iomanip>
 #include <unistd.h>
 #include <limits.h>
 #include <fstream>
 #include <set>
+#include <mutex>
 using namespace std;
 
 namespace {
@@ -54,6 +57,39 @@ std::string getConfigBasePath() {
 
 std::string getConfigFilePath(const std::string& filename) {
     return joinPath(getConfigBasePath(), filename);
+}
+
+std::string getUdpResponseLogPath() {
+    const char* path = std::getenv("TPX4_UDP_RESPONSE_LOG");
+    if (path && *path) {
+        return std::string(path);
+    }
+    return joinPath(joinPath(joinPath(getTopPath(), "iocBoot"), "iocmonitorDAQ"), "udp_responses.log");
+}
+
+std::mutex& udpResponseLogMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+void appendUdpResponseLog(const std::string& line) {
+    std::lock_guard<std::mutex> lock(udpResponseLogMutex());
+    std::ofstream out(getUdpResponseLogPath(), std::ios::app);
+    if (out.is_open()) {
+        out << line << '\n';
+    }
+}
+
+bool shouldPrintUdpResponseToStdout() {
+    const char* value = std::getenv("TPX4_UDP_RESPONSE_STDOUT");
+    if (!value) {
+        return true;
+    }
+    std::string text(value);
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return !(text == "0" || text == "false" || text == "no" || text == "off");
 }
 
 std::string jsonEscape(const std::string& input) {
@@ -183,6 +219,7 @@ std::string formatSequenceResponseJson(const std::string& sequence,
        << ",\"sequence\":\"" << jsonEscape(sequence) << "\""
        << ",\"confirmed_packets\":" << summary.confirmed_packets
        << ",\"total_packets\":" << summary.total_packets
+       << ",\"timed_out_packets\":" << summary.timed_out_packets
        << ",\"failed_packet_index\":" << summary.failed_packet_index
        << ",\"ack_type\":\"" << ackTypeLabel(summary.failed_ack_type) << "\""
        << ",\"message\":\"" << jsonEscape(summary.message.empty()
@@ -253,7 +290,7 @@ static void readBaseConfig(const std::string& path, std::string& dataSource, UDP
  * @brief 命令类型枚举
  *
  * 支持的命令类型：
- * 1. RUN_CTRL: FSM状态机控制命令 (runctrl=init/start/stop)
+ * 1. RUN_CTRL: FSM状态机控制命令 (runctrl=init/conf/start/stop)
  * 2. SEQ_COMMAND: 执行配置段命令 (seq_command=Device1.TPX.Init)
  * 3. W_PARAM: 写参数命令 (w_param=write/writeReg/writeTPX4Reg/writeClockReg/variable)
  * 4. R_PARAM: 读参数命令 (r_param=read/readReg/readTPX4Reg/variable)
@@ -489,16 +526,40 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
     switch (cmd_key) {
         case CommandKey::RUN_CTRL: {
             std::cout << "[rosMonitor] FSM command: " << value << std::endl;
-            if (value == "init") init(nullptr, nullptr);
-            else if (value == "start") start(nullptr, nullptr);
-            else if (value == "stop") stop(nullptr, nullptr);
-            else return "{\"status\":\"error\", \"message\":\"Unknown runCtrl command\"}";
-            return "{\"status\":\"success\", \"message\":\"FSM command '" + value + "' executed.\"}";
+            int before = stId;
+            int after = before;
+            if (value == "init") {
+                std::string initFile = conf;
+                void* params[] = { &initFile };
+                after = doAction(smBase::CMID_INIT, nullptr, params);
+            } else if (value == "conf" || value == "configure") {
+                std::string configSet = "a";
+                void* params[] = { &configSet };
+                after = doAction(smBase::CMID_CONF, nullptr, params);
+            } else if (value == "start") {
+                after = doAction(smBase::CMID_START, nullptr, nullptr);
+            } else if (value == "stop") {
+                after = doAction(smBase::CMID_STOP, nullptr, nullptr);
+            } else {
+                return "{\"status\":\"error\", \"message\":\"Unknown runCtrl command\"}";
+            }
+
+            if (after == before &&
+                ((value == "init" && before != smBase::STID_INITIALIZED) ||
+                 ((value == "conf" || value == "configure") && before != smBase::STID_READY) ||
+                 (value == "start" && before != smBase::STID_RUNNING) ||
+                 (value == "stop" && before != smBase::STID_READY))) {
+                return "{\"status\":\"error\", \"message\":\"FSM command '" + value +
+                       "' rejected by current state.\", \"state\":" + std::to_string(after) + "}";
+            }
+
+            return "{\"status\":\"success\", \"message\":\"FSM command '" + value +
+                   "' executed.\", \"state\":" + std::to_string(after) + "}";
         }
         case CommandKey::SEQ_COMMAND: {
             std::cout << "[rosMonitor] Execute sequence command: " << value << std::endl;
             // rbcpConfig::configure() consumes the configManager path directly:
-            // Device1.<cata>.<action>, e.g. Device1.TPX-1111.Init.
+            // Device1.<cata>.<action>, e.g. Device1.TPX-0001.Init.
             std::string rbcp_command = value;
             void* params[] = { &rbcp_command };
             int rc = configure(nullptr, params);
@@ -882,8 +943,11 @@ void rosMonitor::onUdpDataReceived(const std::vector<uint8_t>& data, const std::
         ss << std::setw(2) << static_cast<int>(byte);
     }
     std::string response_str = ss.str();
-    
-    std::cout << "[rosMonitor] UDP Response: " << response_str << std::endl;
+
+    appendUdpResponseLog(response_str);
+    if (shouldPrintUdpResponseToStdout()) {
+        std::cout << "[rosMonitor] UDP Response: " << response_str << std::endl;
+    }
     
     // 2. 检查是否有待处理的读取回调
     if (m_pending_read_callback.callback != nullptr) {
@@ -956,16 +1020,14 @@ int rosMonitor::init(void* ret, void* param[]) {
     pRbcp->registerDataCallback(std::bind(&rosMonitor::onUdpDataReceived, this, _1, _2, _3));
 
     if (dataSource == "udp") {
-        std::cout << "[rosMonitor::init] UDP 模式：UDPClient 接管 recv，跳过 pRbcp->startListening" << std::endl;
+        std::cout << "[rosMonitor::init] UDP 模式：先启动 rbcp 回包监听；start() 后由 UDPClient 接管 recv" << std::endl;
     } else {
-        pRbcp->startListening(); // startListening 现在不返回任何东西
+        std::cout << "[rosMonitor::init] DMA 模式：启动 rbcp 回包监听" << std::endl;
     }
+    pRbcp->startListening();
 
     // 直接给一个默认状态
     // GUI stripped: skip GUI status update
-    if (dataSource != "udp") {
-        pRbcp->startListening();
-    }
     pBuild->init();
 
     if(isRing) {
@@ -1100,11 +1162,34 @@ int rosMonitor::configure(void* ret, void* param[]) {
 
     // 检查参数是否为空
     if (param == nullptr || param[0] == nullptr) {
-        cout << "configure error: param is null." << endl;
-        return -1; // 或者其他错误码
+        cout << "configure: no config parameter, applying default DAQ configuration." << endl;
+        if(isConfigured == false) {
+            rosDevice::configure();
+        }
+        isConfigured = true;
+        stId=STID_READY;
+        return stId;
     }
 
     std::string paramStr = *static_cast<std::string*>(param[0]);
+    size_t firstNonSpace = paramStr.find_first_not_of(" \t");
+    if (firstNonSpace != std::string::npos) {
+        paramStr = paramStr.substr(firstNonSpace);
+    }
+    size_t lastNonSpace = paramStr.find_last_not_of(" \t");
+    if (lastNonSpace != std::string::npos) {
+        paramStr = paramStr.substr(0, lastNonSpace + 1);
+    }
+
+    if (paramStr.empty() || paramStr == "a" || paramStr == "default") {
+        cout << "configure: applying default DAQ configuration." << endl;
+        if(isConfigured == false) {
+            rosDevice::configure();
+        }
+        isConfigured = true;
+        stId=STID_READY;
+        return stId;
+    }
     
     // 查找等号 '=' 分隔符的位置
     size_t delimiterPos = paramStr.find('=');
@@ -1276,6 +1361,9 @@ int rosMonitor::start(void* ret, void* param[]) {
        // pRawKafka->start();
     }
     if (dataSource == "udp") {
+        if (pRbcp) {
+            pRbcp->stopListening();
+        }
         pUdp->start();
         if (pRbcp) {
             pRbcp->setExternalReceiverActive(true);
@@ -1305,6 +1393,7 @@ int rosMonitor::stop(void* ret, void* param[]) {
         pUdp->stop();
         if (pRbcp) {
             pRbcp->setExternalReceiverActive(false);
+            pRbcp->startListening();
         }
     } else {
         pDma->stop();

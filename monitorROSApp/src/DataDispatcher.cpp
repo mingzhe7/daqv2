@@ -93,15 +93,14 @@ void DataDispatcher::dispatchLoop() {
     std::cout << "[DataDispatcher] dispatchLoop STARTED, entering main loop..." << std::endl;
     std::cout.flush();
 
-    static uint64_t loop_count = 0;
-    static uint64_t null_count = 0;
+    uint64_t loop_count = 0;
 
     while (!m_stopRequested.load()) {
         // 1. 计算需要"预查"的偏移量(bias)
         unsigned int bias = m_dispatchedId.load(std::memory_order_relaxed) - m_commitId.load(std::memory_order_relaxed);
 
-        // 临时调试：每100次循环输出一次 usedSize
-        if (++loop_count % 100 == 0) {
+        // 空数据时只做低频诊断，避免采集启动但无数据时刷屏。
+        if (++loop_count % 5000 == 0) {
             unsigned int usedSize = m_sourceRing->getUsedSize();
             std::cout << "[DataDispatcher] loop=" << loop_count
                       << ", usedSize=" << usedSize
@@ -110,20 +109,6 @@ void DataDispatcher::dispatchLoop() {
 
         // 2. 使用 bias 安全地获取下一个新数据块，不移动读指针
         void** pBar = m_sourceRing->getReadBar(bias);
-
-        // 临时调试：打印前50次循环的状态
-        if (loop_count <= 50) {
-            if (pBar == nullptr) {
-                null_count++;
-                if (null_count % 10 == 0) {
-                    std::cout << "[DataDispatcher] getReadBar returned nullptr, count="
-                              << null_count << ", bias=" << bias << std::endl;
-                }
-            } else {
-                std::cout << "[DataDispatcher] Got data bar! jobId=" << m_dispatchedId.load()
-                          << ", bias=" << bias << std::endl;
-            }
-        }
 
         if (pBar == nullptr) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -156,9 +141,7 @@ void DataDispatcher::dispatchLoop() {
                   << " CPU预处理完成, batchCount=" << batchCount
                   << ", totalDataBlocks=" << totalDataBlocks << std::endl;
 
-        if (kafkaResult != 0) {
-            std::cerr << "[DataDispatcher] Job #" << currentJobId << " Kafka失败" << std::endl;
-        }
+        (void)kafkaResult;
         if (prepResult != 0 || batchInfo == nullptr) {
             std::cerr << "[DataDispatcher] Job #" << currentJobId << " GPU预处理失败" << std::endl;
             m_dispatchedId.fetch_sub(1); // 失败，回退ID

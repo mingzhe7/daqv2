@@ -92,6 +92,12 @@ epicsThreadSleep(1)
 # exposing PVs to clients. This prevents race conditions and null pointer crashes.
 registerDaqApplication("${PV_PREFIX}")
 
+#####################################################
+## Initialize rosMonitor / rbcp UDP control path
+#####################################################
+# This prepares rbcpConfig's UDP sender before GUI sequence commands arrive.
+init("config.json")
+
 ## Start any sequence programs
 #seq sncxxx,"user=egcsHost"
 dbl

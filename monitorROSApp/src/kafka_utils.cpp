@@ -5,16 +5,13 @@
 #include "kafka_utils.h"
 
 void GlobalDeliveryReportCb::dr_cb(RdKafka::Message &message) {
-    if (message.err()) {
-        std::cerr << "% Global CB: Message delivery failed for topic " 
-                  << message.topic_name() << ": " 
-                  << message.errstr() << std::endl;
-    }
-    //发送成功
-    // else {
-    //     std::cout << "% Global CB: Message delivered successfully to offset "
-    //               << message.offset() << std::endl;
-    // }
+    (void)message;
 }
 
 GlobalDeliveryReportCb ex_dr_cb;
+
+void SilentKafkaEventCb::event_cb(RdKafka::Event& event) {
+    (void)event;
+}
+
+SilentKafkaEventCb silent_kafka_event_cb;

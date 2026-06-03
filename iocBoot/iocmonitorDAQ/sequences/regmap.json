@@ -5237,154 +5237,154 @@
             "chip_id_low": "[15:0]"
         }
     },
-    "DAC_Register0_VbiasADC": {
+    "DAC_VbiasADC": {
         "address": "0xA000",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasADC": "[7:0]"
         }
     },
-    "DAC_Register1_VbiasDAC": {
+    "DAC_VbiasDAC": {
         "address": "0xA001",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasDAC": "[7:0]"
         }
     },
-    "DAC_Register2_VbiasDiscPMOS": {
+    "DAC_VbiasDiscPMOS": {
         "address": "0xA002",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasDiscPMOS": "[7:0]"
         }
     },
-    "DAC_Register3_VbiasDiscTRAFF": {
+    "DAC_VbiasDiscTRAFF": {
         "address": "0xA003",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasDiscTRAFF": "[7:0]"
         }
     },
-    "DAC_Register4_VbiasDiscTailNMOS": {
+    "DAC_VbiasDiscTailNMOS": {
         "address": "0xA004",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasDiscTailNMOS": "[7:0]"
         }
     },
-    "DAC_Register5_VbiasIkrum": {
+    "DAC_VbiasIkrum": {
         "address": "0xA005",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasIkrum": "[7:0]"
         }
     },
-    "DAC_Register6_VbiasLevelShift": {
+    "DAC_VbiasLevelShift": {
         "address": "0xA006",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasLevelShift": "[7:0]"
         }
     },
-    "DAC_Register7_VbiasPreamp": {
+    "DAC_VbiasPreamp": {
         "address": "0xA007",
         "size_bits": 16,
         "fields": {
             "DAC_VbiasPreamp": "[7:0]"
         }
     },
-    "DAC_Register8_VcascDisc": {
+    "DAC_VcascDisc": {
         "address": "0xA008",
         "size_bits": 16,
         "fields": {
             "DAC_VcascDisc": "[7:0]"
         }
     },
-    "DAC_Register9_VcascPreamp": {
+    "DAC_VcascPreamp": {
         "address": "0xA009",
         "size_bits": 16,
         "fields": {
             "DAC_VcascPreamp": "[7:0]"
         }
     },
-    "DAC_Register10_VcontrolVCO": {
+    "DAC_VcontrolVCO": {
         "address": "0xA00A",
         "size_bits": 16,
         "fields": {
             "DAC_VcontrolVCO": "[7:0]"
         }
     },
-    "DAC_Register11_Vfbk": {
+    "DAC_Vfbk": {
         "address": "0xA00B",
         "size_bits": 16,
         "fields": {
             "DAC_Vfbk": "[7:0]"
         }
     },
-    "DAC_Register12_Vthreshold": {
+    "DAC_Vthreshold": {
         "address": "0xA00C",
         "size_bits": 16,
         "fields": {
             "DAC_Vthreshold": "[13:0]"
         }
     },
-    "DAC_Register13_VtpulseCoarse": {
+    "DAC_VtpulseCoarse": {
         "address": "0xA00D",
         "size_bits": 16,
         "fields": {
             "DAC_VtpulseCoarse": "[7:0]"
         }
     },
-    "DAC_Register14_VtpulseFine": {
+    "DAC_VtpulseFine": {
         "address": "0xA00E",
         "size_bits": 16,
         "fields": {
             "DAC_VtpulseFine": "[13:0]"
         }
     },
-    "Voltage_DACs_Gain_Register0_VcascDisc": {
+    "VDAC_GAIN_VDAC_VcascDisc": {
         "address": "0xA010",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_VcascDisc": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register1_VcascPreamp": {
+    "VDAC_GAIN_VDAC_VcascPreamp": {
         "address": "0xA011",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_VcascPreamp": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register2_VcontrolVCO": {
+    "VDAC_GAIN_VDAC_VcontrolVCO": {
         "address": "0xA012",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_VcontrolVCO": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register3_Vfbk": {
+    "VDAC_GAIN_VDAC_Vfbk": {
         "address": "0xA013",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_Vfbk": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register4_Vthreshold": {
+    "VDAC_GAIN_VDAC_Vthreshold": {
         "address": "0xA014",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_Vthreshold": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register5_VtpulseCoarse": {
+    "VDAC_GAIN_VDAC_VtpulseCoarse": {
         "address": "0xA015",
         "size_bits": 16,
         "fields": {
             "VDAC_GAIN_VDAC_VtpulseCoarse": "[3:0]"
         }
     },
-    "Voltage_DACs_Gain_Register6_VtpulseFine": {
+    "VDAC_GAIN_VDAC_VtpulseFine": {
         "address": "0xA016",
         "size_bits": 16,
         "fields": {
@@ -6451,6 +6451,12 @@
             "gwt_lock_DLL": "[7:0]"
         }
     },
+
+  "PixelConfigBottom1": {
+    "address": "0x6000",
+    "size_bits": 4096,
+    "fields": {}
+  },
 
   "PixelConfigTop1": {
     "address": "0xE000",
@@ -532280,4 +532286,3 @@
 
 
    
-

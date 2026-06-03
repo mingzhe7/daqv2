@@ -134,8 +134,9 @@ unsigned int ringBuffer::nBytesUsed() {
        // printf("1: %ld, %ld, %ld\n", pLastWrite, bufStart, pLastWrite-bufStart);
         return (pLastWrite-bufStart);
     }
-    if(pRead == NULL){std::cout<<"pRead is NULL " <<std::endl;}
-       // return 0;
+    if(pRead == NULL) {
+        return 0;
+    }
     if(pWrite > pRead) {
       // printf("2: %ld, %ld, %ld, %ld\n", pLastWrite, pRead, pWrite, pWrite-pRead);
         return (pWrite-pRead);

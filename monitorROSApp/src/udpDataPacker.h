@@ -75,7 +75,7 @@ private:
     // 与 dataPacker 严格一致的常量（不能改，否则 bar 兼容性破坏）
     static constexpr uint64_t TPX4_DATA_HEADER      = 0xa0a0a0a0b0b0b0b0ULL;
     static constexpr uint64_t TPX4_LASTROUND_HEADER = 0xc0c0c0c0d0d0d0d0ULL;
-    static constexpr uint64_t PACKET_END_MAGIC      = 0xe0e0e0e0f0f0f0f0ULL;
+    static constexpr uint64_t PACKET_END_MAGIC      = 0xe0e0e0e0ccddeeffULL;
     static constexpr int      HEADER_PARSE_SIZE     = 40;
     static constexpr int      LOGICAL_HEADER_SIZE   = 32;
     static constexpr int      END_SIZE              = 24;

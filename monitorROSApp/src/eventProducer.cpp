@@ -42,7 +42,6 @@ int eventProducer::init() {
 
 int eventProducer::release() {
     if (producer && producer->outq_len() > 0) {
-        std::cerr << "% Flushing final event messages..." << std::endl;
         producer->flush(2000);
     }
     delete builder;
@@ -59,10 +58,10 @@ int eventProducer::configure() {
     pConfig->getParamString(0, "EventTopic", tmpString);
     topic = tmpString.empty() ? EVENTTOPIC : tmpString;
 
-    cout << "eventProducer params -> Brokers: " << brokers << ", EventTopic: " << topic << endl;
-
     conf = RdKafka::Conf::create(RdKafka::Conf::CONF_GLOBAL);
     if(conf->set("bootstrap.servers", brokers, errstr) != RdKafka::Conf::CONF_GLOBAL) { /* ... 错误处理 ... */ return -1; }
+    conf->set("event_cb", &silent_kafka_event_cb, errstr);
+    conf->set("log_level", "0", errstr);
 
     // [修正] 使用全局回调
     if(conf->set("dr_cb", &ex_dr_cb, errstr) != RdKafka::Conf::CONF_GLOBAL) { /* ... 错误处理 ... */ return -1; }
@@ -84,7 +83,6 @@ int eventProducer::exit() {
 }
 
 int eventProducer::start() {
-    cout << "eventProducer is a passive tool in Model B, start() does nothing." << endl;
     return 0;
 }
 
@@ -165,7 +163,6 @@ retry: // goto 标签，用于在队列满时重试
     );
 
     if (err != RdKafka::ERR_NO_ERROR) {
-        std::cerr << "% Failed to produce to topic " << topic << ": " << RdKafka::err2str(err) << std::endl;
         if (err == RdKafka::ERR__QUEUE_FULL) {
             // 如果内部队列满了，等待一段时间让消息发送出去，然后重试
             producer->poll(1000);
