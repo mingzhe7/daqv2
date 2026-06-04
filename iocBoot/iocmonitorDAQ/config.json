@@ -25,7 +25,7 @@
     "Histogram":{
         "bins_1d": 4096,
         "chip_rows": 512,
-        "chip_cols": 450,
+        "chip_cols": 448,
         "layout": [[0, 1], [2, 3]],
         "rows_3d": 128,
         "cols_3d": 128,

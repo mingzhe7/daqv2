@@ -69,9 +69,9 @@ void GuiManager::updateHeatmapData(const ParsedData* pData, size_t num_elements)
     }
     
     // 这些常量与绘图逻辑相关，保持不变
-    const int nbins_col = 450;
+    const int nbins_col = 448;
     const int nbins_row = 512;
-    const double col_min = 0.0, col_max = 450.0;
+    const double col_min = 0.0, col_max = 448.0;
     const double row_min = 0.0, row_max = 512.0;
 
     // --- 1. 线程安全地直接累加到全局累积直方图中 ---
@@ -85,7 +85,7 @@ void GuiManager::updateHeatmapData(const ParsedData* pData, size_t num_elements)
             // static_assert(sizeof(ParsedData) == 14 * sizeof(int), "Struct has padding!"); // <-- 已移除
 
             // 核心筛选逻辑保持不变，因为新结构体中仍然包含这些字段
-            if (!isAllZero(pd) && pd.Pileup == 0 && pd.Col >= col_min && pd.Col < col_max && pd.Row >= row_min && pd.Row < row_max && pd.EoC <= 223) {
+            if (!isAllZero(pd) && pd.Col >= col_min && pd.Col < col_max && pd.Row >= row_min && pd.Row < row_max && pd.EoC <= 223) {
                 int col_idx = static_cast<int>(pd.Col);
                 int row_idx = static_cast<int>(pd.Row);
                 

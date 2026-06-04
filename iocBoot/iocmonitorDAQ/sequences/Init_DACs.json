@@ -1,0 +1,131 @@
+{
+  "cata": "TPX-0001",
+  "Init_DACs": {
+    "index1": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_VcascPreamp": {
+        "ALL": "0x000A"
+      }
+    },
+    "index2": {
+      "R/W": "Write",
+      "DAC_VcascPreamp": {
+        "ALL": "0x0094"
+      }
+    },
+    "index3": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_Vfbk": {
+        "ALL": "0x000A"
+      }
+    },
+    "index4": {
+      "R/W": "Write",
+      "DAC_Vfbk": {
+        "ALL": "0x00D4"
+      }
+    },
+    "index5": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_VtpulseCoarse": {
+        "ALL": "0x000A"
+      }
+    },
+    "index6": {
+      "R/W": "Write",
+      "DAC_VtpulseCoarse": {
+        "ALL": "0x0017"
+      }
+    },
+    "index7": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_VcascDisc": {
+        "ALL": "0x0005"
+      }
+    },
+    "index8": {
+      "R/W": "Write",
+      "DAC_VcascDisc": {
+        "ALL": "0x00D6"
+      }
+    },
+    "index9": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_VcontrolVCO": {
+        "ALL": "0x0005"
+      }
+    },
+    "index10": {
+      "R/W": "Write",
+      "DAC_VcontrolVCO": {
+        "ALL": "0x00BE"
+      }
+    },
+    "index11": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_Vthreshold": {
+        "ALL": "0x0005"
+      }
+    },
+    "index12": {
+      "R/W": "Write",
+      "DAC_Vthreshold": {
+        "ALL": "0x028F"
+      }
+    },
+    "index13": {
+      "R/W": "Write",
+      "VDAC_GAIN_VDAC_VtpulseFine": {
+        "ALL": "0x0005"
+      }
+    },
+    "index14": {
+      "R/W": "Write",
+      "DAC_VtpulseFine": {
+        "ALL": "0x013C"
+      }
+    },
+    "index15": {
+      "R/W": "Write",
+      "DAC_VbiasPreamp": {
+        "ALL": "0x0011"
+      }
+    },
+    "index16": {
+      "R/W": "Write",
+      "DAC_VbiasLevelShift": {
+        "ALL": "0x0012"
+      }
+    },
+    "index17": {
+      "R/W": "Write",
+      "DAC_VbiasIkrum": {
+        "ALL": "0x0003"
+      }
+    },
+    "index18": {
+      "R/W": "Write",
+      "DAC_VbiasDiscTailNMOS": {
+        "ALL": "0x0011"
+      }
+    },
+    "index19": {
+      "R/W": "Write",
+      "DAC_VbiasDiscPMOS": {
+        "ALL": "0x0020"
+      }
+    },
+    "index20": {
+      "R/W": "Write",
+      "DAC_VbiasDiscTRAFF": {
+        "ALL": "0x001A"
+      }
+    },
+    "index21": {
+      "R/W": "Write",
+      "DAC_VbiasDAC": {
+        "ALL": "0x000C"
+      }
+    }
+  }
+}

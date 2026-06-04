@@ -93,12 +93,17 @@ void udpDataPacker::runRingProcessing() {
     }
 
     ParseState state        = SEEKING_HEADER;
-    uint32_t   packetSize   = 0;
-    uint64_t   pid          = 0;
-    uint16_t   sid          = 0;
-    uint32_t   expect_nByte = HEADER_SIZE;
-    uint8_t    headerBuffer[HEADER_SIZE];
-    void*      packet_ptr   = nullptr;
+	    uint32_t   packetSize   = 0;
+	    uint64_t   pid          = 0;
+	    uint16_t   sid          = 0;
+	    uint64_t   t0           = 0;
+	    uint64_t   t0Sync       = 0;
+	    uint8_t    febId        = 0;
+	    uint8_t    tpx4Id       = 0;
+	    uint64_t   sizeField    = 0;
+	    uint32_t   expect_nByte = HEADER_SIZE;
+	    uint8_t    headerBuffer[HEADER_SIZE];
+	    void*      packet_ptr   = nullptr;
     size_t     pushSize     = 0;
     bool       isFirstInvalid = true;
 
@@ -128,15 +133,36 @@ void udpDataPacker::runRingProcessing() {
 
                     if (header == TPX4_DATA_HEADER || header == TPX4_LASTROUND_HEADER) {
                         unsigned int ptr_offset = 8;
-                        packet_ptr = currentRing->getSnapPtr(readSnap, ptr_offset);
+	                        packet_ptr = currentRing->getSnapPtr(readSnap, ptr_offset);
 
-                        parseTpx4Header(headerBuffer, pid, sid);
+	                        parseTpx4Header(headerBuffer, pid, sid);
 
-                        uint64_t sizeField = *reinterpret_cast<uint64_t*>(headerBuffer + 32);
-                        packetSize = 56 + sizeField * 8;
+	                        t0        = *reinterpret_cast<uint64_t*>(headerBuffer + 8);
+	                        t0Sync    = *reinterpret_cast<uint64_t*>(headerBuffer + 16);
+	                        uint64_t pidSidWord = *reinterpret_cast<uint64_t*>(headerBuffer + 24);
+	                        febId     = (pidSidWord & 0x7F) >> 2;
+	                        tpx4Id    = pidSidWord & 0x3;
+	                        sizeField = *reinterpret_cast<uint64_t*>(headerBuffer + 32);
+	                        packetSize = 56 + sizeField * 8;
 
-                        state         = VERIFY_TAIL;
-                        expect_nByte  = packetSize - HEADER_SIZE;
+	                        static uint64_t valid_header_count = 0;
+	                        if (++valid_header_count <= 50 || valid_header_count % 100 == 0) {
+	                            std::cout << "[udpDataPacker] header #" << valid_header_count
+	                                      << " magic=0x" << std::hex << header
+	                                      << " T0=0x" << t0
+	                                      << " T0_sync=0x" << t0Sync
+	                                      << std::dec
+	                                      << " PID=" << pid
+	                                      << " SID=" << sid
+	                                      << " FEB=" << static_cast<int>(febId)
+	                                      << " TPX4=" << static_cast<int>(tpx4Id)
+	                                      << " sizeField=" << sizeField
+	                                      << " packetSize=" << packetSize
+	                                      << std::endl;
+	                        }
+
+	                        state         = VERIFY_TAIL;
+	                        expect_nByte  = packetSize - HEADER_SIZE;
                         readSnap     += HEADER_SIZE;
                         pushSize     += HEADER_SIZE;
                     } else {
@@ -168,13 +194,35 @@ void udpDataPacker::runRingProcessing() {
                         break;
                     }
 
-                    if (tailMagic == PACKET_END_MAGIC) {
-                        pushSize += packetSize - HEADER_SIZE;
-                        readSnap += packetSize - HEADER_SIZE;
-                        isFirstInvalid = true;
+	                    if (tailMagic == PACKET_END_MAGIC) {
+	                        pushSize += packetSize - HEADER_SIZE;
+	                        readSnap += packetSize - HEADER_SIZE;
+	                        isFirstInvalid = true;
 
-                        PacketInfo packet;
-                        packet.head      = *reinterpret_cast<uint64_t*>(headerBuffer);
+	                        static uint64_t complete_packet_count = 0;
+	                        if (++complete_packet_count <= 50 || complete_packet_count % 100 == 0) {
+	                            std::cout << "[udpDataPacker] complete packet #" << complete_packet_count
+	                                      << " PID=" << pid
+	                                      << " SID=" << sid
+	                                      << " TPX4=" << static_cast<int>(tpx4Id)
+	                                      << " payloadEvents=" << sizeField
+	                                      << " packetSize=" << packetSize
+	                                      << " tail=0x" << std::hex << tailMagic << std::dec
+	                                      << std::endl;
+	                        }
+	                        if (*reinterpret_cast<uint64_t*>(headerBuffer) == TPX4_LASTROUND_HEADER) {
+	                            static uint64_t last_round_count = 0;
+	                            std::cout << "[udpDataPacker] ★ T0/LASTROUND complete #"
+	                                      << ++last_round_count
+	                                      << " PID=" << pid
+	                                      << " SID=" << sid
+	                                      << " TPX4=" << static_cast<int>(tpx4Id)
+	                                      << " payloadEvents=" << sizeField
+	                                      << std::endl;
+	                        }
+
+	                        PacketInfo packet;
+	                        packet.head      = *reinterpret_cast<uint64_t*>(headerBuffer);
                         packet.ptr       = static_cast<char*>(packet_ptr);
                         packet.pid       = pid;
                         packet.sid       = sid;
@@ -184,11 +232,24 @@ void udpDataPacker::runRingProcessing() {
 
                         packet_queue.push(packet);
                         pushSize = 0;
-                    } else {
-                        // 与 dataPacker.cpp:447 一致：回退到 8B 边界重寻头
-                        readSnap = readSnap - HEADER_SIZE + 8;
-                        pushSize = pushSize - HEADER_SIZE + 8;
-                    }
+		                    } else {
+		                        static uint64_t bad_tail_count = 0;
+		                        if (++bad_tail_count <= 50 || bad_tail_count % 100 == 0) {
+		                            std::cout << "[udpDataPacker] tail mismatch #" << bad_tail_count
+		                                      << " PID=" << pid
+		                                      << " SID=" << sid
+		                                      << " TPX4=" << static_cast<int>(tpx4Id)
+		                                      << " payloadEvents=" << sizeField
+		                                      << " packetSize=" << packetSize
+		                                      << " expected=0x" << std::hex << PACKET_END_MAGIC
+		                                      << " got=0x" << tailMagic
+		                                      << std::dec
+		                                      << std::endl;
+		                        }
+		                        // 与 dataPacker.cpp:447 一致：回退到 8B 边界重寻头
+		                        readSnap = readSnap - HEADER_SIZE + 8;
+		                        pushSize = pushSize - HEADER_SIZE + 8;
+		                    }
 
                     state        = SEEKING_HEADER;
                     expect_nByte = HEADER_SIZE;
@@ -311,15 +372,25 @@ void udpDataPacker::aggregateAndPackNextBar() {
         }
     }
 
-    if (packetCountInBar > 0) {
-        // aux 元数据与 dataPacker::aggregateAndPackNextBar 完全一致
-        auxPtr[0] = packetCountInBar;
-        auxPtr[1] = LOGICAL_HEADER_SIZE;   // 32
-        auxPtr[2] = END_SIZE;              // 24
-        pPointer->afterWrite();
+	    if (packetCountInBar > 0) {
+	        // aux 元数据与 dataPacker::aggregateAndPackNextBar 完全一致
+	        auxPtr[0] = packetCountInBar;
+	        auxPtr[1] = LOGICAL_HEADER_SIZE;   // 40
+	        auxPtr[2] = END_SIZE;              // 16
+	        pPointer->afterWrite();
 
-        // 反馈解析线程：可以 popSnap 这么多字节了
-        if (accumulatedPushSize > 0) {
+	        static uint64_t udp_bar_count = 0;
+	        if (++udp_bar_count <= 50 || udp_bar_count % 100 == 0) {
+	            std::cout << "[udpDataPacker] bar committed #" << udp_bar_count
+	                      << " packets=" << packetCountInBar
+	                      << " bytes=" << bytesWrittenToBar
+	                      << " auxHead=" << auxPtr[1]
+	                      << " auxEnd=" << auxPtr[2]
+	                      << std::endl;
+	        }
+
+	        // 反馈解析线程：可以 popSnap 这么多字节了
+	        if (accumulatedPushSize > 0) {
             returnData rd;
             rd.size = accumulatedPushSize;
             return_queue->push(rd);

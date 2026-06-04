@@ -2,6 +2,7 @@
 #include "heatmapProcessor.h"  // HistogramDimensions, MAX_CHIPS
 #include "GpuDataUtils.hpp"
 #include <iostream>
+#include <cstdio>
 
 // =========================================================================
 // DirectHistogram 专用 __constant__ 内存
@@ -9,7 +10,7 @@
 // 用前缀 DH_ 避免重复定义。
 // =========================================================================
 __constant__ int DH_BINS_1D   = 4096;
-__constant__ int DH_COLS_2D   = 450;
+__constant__ int DH_COLS_2D   = 448;
 __constant__ int DH_ROWS_2D   = 512;
 __constant__ int DH_COLS_3D   = 128;
 __constant__ int DH_ROWS_3D   = 128;
@@ -71,19 +72,36 @@ __global__ void directAggregateKernel(
                 }
             }
 
-            if (mode == VisualizationMode::D2) {
-                if (x >= 0 && x < DH_COLS_2D && y >= 0 && y < DH_ROWS_2D) {
-                    bin = y * DH_COLS_2D + x;
-                }
-            } else { // D3
+	            if (mode == VisualizationMode::D2) {
+	                if (x >= 0 && x < DH_COLS_2D && y >= 0 && y < DH_ROWS_2D) {
+	                    bin = y * DH_COLS_2D + x;
+	                }
+	            } else { // D3
                 int z = static_cast<int>(GpuDataUtils::getFieldValue(pd, z_field));
                 if (x >= 0 && x < DH_COLS_3D && y >= 0 && y < DH_ROWS_3D &&
                     z >= 0 && z < DH_DEPTH_3D) {
-                    bin = z * (DH_ROWS_3D * DH_COLS_3D) + y * DH_COLS_3D + x;
-                }
-            }
-        }
-    }
+	                    bin = z * (DH_ROWS_3D * DH_COLS_3D) + y * DH_COLS_3D + x;
+	                }
+	            }
+
+	            if (i < 16 || (bin >= 0 && i < 2048)) {
+	                printf("[directHeatmap] i=%d valid=%u mode=%d PID=%llu SID=%u TPX4=%u localCol=%d localRow=%d x=%d y=%d bin=%d dims=%dx%d\\n",
+	                       i,
+	                       (unsigned int)valid,
+	                       (int)mode,
+	                       (unsigned long long)pd.PID,
+	                       (unsigned int)pd.SID,
+	                       (unsigned int)pd.TPX4_ID,
+	                       pd.Col,
+	                       pd.Row,
+	                       x,
+	                       y,
+	                       bin,
+	                       DH_COLS_2D,
+	                       DH_ROWS_2D);
+	            }
+	        }
+	    }
 
     // 全 warp 必须一起执行 match_any（无效 lane 用 -1，自成一组不影响有效组）
     unsigned int mask = __match_any_sync(0xFFFFFFFFu, bin);

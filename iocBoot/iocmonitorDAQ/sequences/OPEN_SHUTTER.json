@@ -1,0 +1,29 @@
+{
+  "cata": "TPX-0001",
+  "OPEN_SHUTTER": {
+    "index1": {
+      "R/W": "Write",
+      "Pixel_matrix_configuration": {
+        "ALL": "0x018C"
+      }
+    },
+    "index2": {
+      "R/W": "Write",
+      "Shutter_ON_register": {
+        "ALL": "0x0190"
+      }
+    },
+    "index3": {
+      "R/W": "Write",
+      "Shutter_OFF_register": {
+        "ALL": "0x7CC4"
+      }
+    },
+    "index4": {
+      "R/W": "Write",
+      "MatrixCtrl": {
+        "ALL": "0x0001"
+      }
+    }
+  }
+}

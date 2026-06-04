@@ -39,14 +39,14 @@ static constexpr int MAX_CHIPS = 8;
 struct HistogramDimensions {
     int bins_1d  = 4096;
     int rows_2d  = 512;       // 全局图像行数（= grid_rows × chip_rows）
-    int cols_2d  = 450;       // 全局图像列数（= grid_cols × chip_cols）
+    int cols_2d  = 448;       // 全局图像列数（= grid_cols × chip_cols）
     int rows_3d  = 128;
     int cols_3d  = 128;
     int depth_3d = 64;
 
     // 芯片布局
     int chip_rows = 512;      // 单芯片行数
-    int chip_cols = 450;      // 单芯片列数
+    int chip_cols = 448;      // 单芯片列数
     int num_chips = 1;        // 芯片总数
     int chip_offset_row[MAX_CHIPS] = {0};  // 每个 TPX4_ID 的行偏移
     int chip_offset_col[MAX_CHIPS] = {0};  // 每个 TPX4_ID 的列偏移

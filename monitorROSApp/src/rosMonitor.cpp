@@ -540,6 +540,13 @@ std::string rosMonitor::deviceCtrl(const std::string& request)
                 after = doAction(smBase::CMID_START, nullptr, nullptr);
             } else if (value == "stop") {
                 after = doAction(smBase::CMID_STOP, nullptr, nullptr);
+            } else if (value == "clear_image") {
+                if (pHeatmapController) {
+                    pHeatmapController->reset();
+                    return "{\"status\":\"success\", \"message\":\"Image PV cleared.\", \"state\":" +
+                           std::to_string(after) + "}";
+                }
+                return "{\"status\":\"error\", \"message\":\"HeatmapController is not initialized.\"}";
             } else {
                 return "{\"status\":\"error\", \"message\":\"Unknown runCtrl command\"}";
             }

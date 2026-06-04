@@ -25,10 +25,10 @@ dataPacker::dataPacker(std::vector<dataRing*> *pRings, cudaRing1D *pR1)
     : dataPackerBase(pRings, pR1),
       isConfigured(false),
       packetSize(0),
-      headerSize(32),  // bar 中的包头不含 magic word（8B），实际头=T0+T0_sync+PID_SID+size=32B
+      headerSize(40),  // bar 中保留完整帧头: head+T0+T0_sync+PID/SID/FEB/TPX4+size
       footerSize(sizeof(uint64_t)),
       debugLevel(0),
-      endSize(3*sizeof(uint64_t)), // bar 末尾=checksum(8B)+tail(8B)+溢出(8B)=24B
+      endSize(2*sizeof(uint64_t)), // bar 末尾=checksum(8B)+end(8B)
       runCtrl(false),has_end_marker_packet(false) { // 初始化 runCtrl
       // 初始化 return_queues，为每个 ring 初始化一个队列
       return_queues.reserve(pRings->size());
@@ -601,12 +601,12 @@ void dataPacker::groupingThreadFunc() {
             }
 
             if (state.end_marker_seen && (state.packets.size() % 512 == state.expected_packet_count)) {
-                // 极少日志输出 - 只在前2次或每1000次输出
-                static uint64_t complete_count = 0;
-                if (++complete_count <= 2 || complete_count % 1000 == 0) {
-                    std::cout << "[GroupingThread] ✓ Ring完整 #" << complete_count
-                              << ": Ring[" << ring_idx << "] PID[" << current_pid << "]" << std::endl;
-                }
+	                // 调试期保留 T0/通道完整性日志：先密集打印，后续周期打印。
+	                static uint64_t complete_count = 0;
+	                if (++complete_count <= 50 || complete_count % 100 == 0) {
+	                    std::cout << "[GroupingThread] ✓ Ring完整 #" << complete_count
+	                              << ": Ring[" << ring_idx << "] PID[" << current_pid << "]" << std::endl;
+	                }
 
                 // 单个通道数据完整，准备提交到全局 T0Group
                 auto& group = t0_groups[current_pid];
@@ -625,12 +625,12 @@ void dataPacker::groupingThreadFunc() {
                 //           << group.received_end_markers_from_ring.size() << "/"
                 //           << pRings->size() << " 个 ring 的结束标记" << std::endl;
 
-                if (isT0GroupComplete(group)) {
-                    static uint64_t t0_complete_count = 0;
-                    if (++t0_complete_count <= 2 || t0_complete_count % 1000 == 0) {
-                        std::cout << "[GroupingThread] ★ T0完整 #" << t0_complete_count
-                                  << ": PID[" << current_pid << "] 推送到聚合队列" << std::endl;
-                    }
+	                if (isT0GroupComplete(group)) {
+	                    static uint64_t t0_complete_count = 0;
+	                    if (++t0_complete_count <= 50 || t0_complete_count % 100 == 0) {
+	                        std::cout << "[GroupingThread] ★ T0完整 #" << t0_complete_count
+	                                  << ": PID[" << current_pid << "] 推送到聚合队列" << std::endl;
+	                    }
                     completed_group_queue.push(std::move(group));
                     t0_groups.erase(current_pid);
                 }

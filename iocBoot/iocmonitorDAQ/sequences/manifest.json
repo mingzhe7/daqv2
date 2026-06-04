@@ -3,8 +3,12 @@
   "sequences": [
     { "name": "TPX4 初始化", "path": "Device1.TPX-0001.Init",      "file": "TPX_Init.json" },
     { "name": "时钟初始化",   "path": "Device1.CLK.Init",           "file": "CLK.json" },
-    { "name": "寄存器初始化", "path": "Device1.Reg.Init",           "file": "reg.json" },
+    { "name": "FPGA初始化", "path": "Device1.Reg.Init",           "file": "reg.json" },
     { "name": "数据驱动",     "path": "Device1.TPX-0001.Driver",    "file": "dataDriver.json" },
+    { "name": "QT打开快门",   "path": "Device1.TPX-0001.OPEN_SHUTTER", "file": "OPEN_SHUTTER.json" },
+    { "name": "QT初始化DAC",  "path": "Device1.TPX-0001.Init_DACs", "file": "Init_DACs.json" },
+    { "name": "初始化DAC",  "path": "Device1.TPX-0001.DACs_Init", "file": "DACInit.json" },
+    { "name": "QT关闭快门",   "path": "Device1.TPX-0001.STOP_SHUTTER", "file": "STOP_SHUTTER.json" },
     { "name": "测试脉冲",     "path": "Device1.TPX-0001.Pulse",     "file": "Testpulse.json" },
     { "name": "QT SFP输出",    "path": "Device1.Reg.SFP_QT",         "file": "TestPulse_QT_col0.json" },
     { "name": "QT测试脉冲col0","path": "Device1.TPX-0001.PulseQTCol0", "file": "TestPulse_QT_col0.json" },

@@ -1,6 +1,7 @@
 #include "UDPClient.h"
 #include "UdpSocket.h"
 #include <iostream>
+#include <iomanip>
 #include <chrono>
 #include <cstring>
 #include <stdexcept>
@@ -168,8 +169,22 @@ void UDPClient::runRecvLoop() {
                 ring->afterWrite(static_cast<unsigned>(iocPacket.size()));
                 m_bytes      += iocPacket.size();
                 m_datagrams  += 1;
+                static uint64_t eventWriteCount = 0;
+                const uint32_t sizeWord = (buf.size() >= 40) ? readU32Be(buf.data() + 36) : 0;
+                if (++eventWriteCount <= 50 || eventWriteCount % 100 == 0) {
+                    std::cout << "[UDPClient] event packet written #" << eventWriteCount
+                              << " src=" << srcIp << ":" << srcPort
+                              << " udpBytes=" << n
+                              << " ringBytes=" << iocPacket.size()
+                              << " sizeWord=" << sizeWord
+                              << std::endl;
+                }
             } else {
                 m_ringFails += 1;
+                if (m_ringFails.load() <= 10) {
+                    std::cerr << "[UDPClient] dataRing write failed for event packet, bytes="
+                              << iocPacket.size() << std::endl;
+                }
             }
             continue;
         }
@@ -188,8 +203,18 @@ void UDPClient::runRecvLoop() {
             if (looksLikeEvent) {
                 m_badEvents += 1;
                 if (m_badEvents.load() <= 10) {
+                    const uint32_t head0 = (buf.size() >= 4) ? readU32Be(buf.data()) : 0;
+                    const uint32_t head1 = (buf.size() >= 8) ? readU32Be(buf.data() + 4) : 0;
+                    const uint32_t tail0 = (buf.size() >= 8) ? readU32Be(buf.data() + buf.size() - 8) : 0;
+                    const uint32_t tail1 = (buf.size() >= 4) ? readU32Be(buf.data() + buf.size() - 4) : 0;
                     std::cerr << "[UDPClient] dropped malformed TPX4 event datagram, bytes="
-                              << n << std::endl;
+                              << n
+                              << " head=0x" << std::hex << std::setw(8) << std::setfill('0') << head0
+                              << "_0x" << std::setw(8) << head1
+                              << " tail=0x" << std::setw(8) << tail0
+                              << "_0x" << std::setw(8) << tail1
+                              << std::dec << std::setfill(' ')
+                              << std::endl;
                 }
                 continue;
             }
@@ -203,8 +228,20 @@ void UDPClient::runRecvLoop() {
                     ring->afterWrite(static_cast<unsigned>(buf.size()));
                     m_bytes      += buf.size();
                     m_datagrams  += 1;
+                    static uint64_t rawEventWriteCount = 0;
+                    if (++rawEventWriteCount <= 50 || rawEventWriteCount % 100 == 0) {
+                        std::cout << "[UDPClient] raw IOC event packet written #"
+                                  << rawEventWriteCount
+                                  << " src=" << srcIp << ":" << srcPort
+                                  << " ringBytes=" << buf.size()
+                                  << std::endl;
+                    }
                 } else {
                     m_ringFails += 1;
+                    if (m_ringFails.load() <= 10) {
+                        std::cerr << "[UDPClient] dataRing write failed for raw IOC packet, bytes="
+                                  << buf.size() << std::endl;
+                    }
                 }
                 continue;
             }

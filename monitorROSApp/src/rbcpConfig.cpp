@@ -1267,8 +1267,9 @@ bool rbcpConfig::sendCommandPacketWithAck(const CommandPacket& packet) {
         !listening_active_.load() && !external_receiver_active_.load();
     bool ack_ok = waitForPendingAck(allow_direct_receive);
     if (!ack_ok) {
-        std::cout << "[rbcpConfig] TPX4 ACK not confirmed; continuing sequence like Qt."
+        std::cout << "[rbcpConfig] TPX4 ACK not confirmed; aborting current command sequence."
                   << std::endl;
+        return false;
     }
     return true;
 }

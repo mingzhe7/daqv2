@@ -10,7 +10,7 @@
 // 不再需要与 heatmapProcessor.h 手动同步。
 // =========================================================================
 __constant__ int HISTOGRAM_BINS_1D  = 4096;
-__constant__ int HISTOGRAM_COLS_2D  = 450;
+__constant__ int HISTOGRAM_COLS_2D  = 448;
 __constant__ int HISTOGRAM_ROWS_2D  = 512;
 __constant__ int HISTOGRAM_COLS_3D  = 128;
 __constant__ int HISTOGRAM_ROWS_3D  = 128;

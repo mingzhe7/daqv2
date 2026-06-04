@@ -1,7 +1,5 @@
 // eventBuilder_kernel_warp_opt.h
-// Warp级共享内存优化版本的头文件
-//
-// 接口与原版本完全兼容，便于替换测试
+// TPX4 event parser CUDA launcher declarations.
 
 #pragma once
 
@@ -38,18 +36,18 @@ cudaStream_t get_cuda_stream(const CudaContext* context);
 void destroy_cuda_context(CudaContext* context);
 
 // ============================================================================
-// Warp优化版本的Kernel启动接口
+// Kernel启动接口
 // ============================================================================
 
 /**
- * @brief 简化的GPU核函数启动接口（Warp优化版本）
+ * @brief 简化的GPU核函数启动接口
  *
  * 仅负责启动kernel，不包含BatchInfo预处理
  *
- * 优化特性：
- * - 保持Grid-Stride调度（100% GPU利用率）
- * - Warp级批次检测（动态适应）
- * - 共享内存缓存包头（减少全局内存访问）
+ * 特性：
+ * - 保持Grid-Stride调度
+ * - 直接读取包头
+ * - 连续TPX4 event word由硬件合并访存
  *
  * @param stream CUDA流句柄
  * @param barData BAR数据指针（GPU统一内存或设备内存）
@@ -60,7 +58,7 @@ void destroy_cuda_context(CudaContext* context);
  * @param out_d_batchInfo [可选] 输出GPU端BatchInfo指针（用于释放）
  * @return bool 成功返回true，失败返回false
  */
-bool launch_gpu_kernel_warp_opt_only(
+bool launch_tpx4_event_kernel_only(
     cudaStream_t stream,
     char* barData,
     const BatchInfo* batchInfo,
@@ -72,15 +70,9 @@ bool launch_gpu_kernel_warp_opt_only(
 );
 
 /**
- * @brief 完整的Kernel启动接口（Warp优化版本，向后兼容）
+ * @brief 完整的Kernel启动接口
  *
  * 包含完整的BatchInfo预处理和GPU内存管理
- *
- * 优化特性：
- * - Warp级共享内存优化（包头访问）
- * - 自动批次大小适应
- * - 内存带宽节省30-50%
- * - 整体性能提升10-25%
  *
  * @param context CUDA上下文指针
  * @param barData BAR数据指针
@@ -92,7 +84,7 @@ bool launch_gpu_kernel_warp_opt_only(
  * @param totalDataBlocks [输出] 总数据块数量
  * @return bool 成功返回true，失败返回false
  */
-bool launch_process_bar_data_kernel_warp_opt(
+bool launch_process_bar_data_tpx4_event_kernel(
     CudaContext* context,
     char* barData,
     int batchCount,
@@ -112,16 +104,14 @@ bool launch_process_bar_data_kernel_warp_opt(
 // ============================================================================
 //
 // 1. 编译方法：
-//    nvcc -Xcompiler -fPIC -shared -I ../../include \
-//         -o libeventBuilder_kernel_warp_opt.so eventBuilder_kernel_warp_opt.cu
+//    make eventBuilder_kernel_warp_opt
 //
 // 2. 替换原版本：
 //    在 eventBuild.cpp 中：
 //    // #include "eventBuilder_kernel.h"
 //    #include "eventBuilder_kernel_warp_opt.h"
 //
-//    // launch_process_bar_data_kernel(...)
-//    launch_process_bar_data_kernel_warp_opt(...)
+//    launch_process_bar_data_tpx4_event_kernel(...)
 //
 // 3. 性能对比测试：
 //    使用cudaEvent测量两个版本的执行时间

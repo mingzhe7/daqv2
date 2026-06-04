@@ -21,10 +21,10 @@ struct SharedPlotData {
     bool data_ready = false;         // 一个标志，表示是否有新数据
 
     // 图表的维度和坐标轴范围
-    int nbins_col = 450;
+    int nbins_col = 448;
     int nbins_row = 512;
     double col_min = 0.0;
-    double col_max = 450.0;
+    double col_max = 448.0;
     double row_min = 0.0;
     double row_max = 512.0;
     std::string rbcp_status_message; 
@@ -60,7 +60,7 @@ private:
     std::vector<std::vector<double>> cumulative_hist_2d_; 
     
     // 将维度定义为成员变量或常量，方便多处使用
-    const int nbins_col_ = 450;
+    const int nbins_col_ = 448;
     const int nbins_row_ = 512;
     // 配置文件存放的路径
     std::string config_file_path_;

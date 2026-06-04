@@ -12,9 +12,16 @@
 #include <mutex>
 #include <cuda_runtime.h>
 
-DataDispatcher::DataDispatcher(cudaRing1D* sourceRing, cudaRingPD* targetRing, 
-                               eventBuild* builder, rawProducer* rawKafkaProducer, 
-                               HeatmapController* heatmapController) :
+namespace {
+constexpr bool kPipelineDebug = false;
+}
+
+#define PIPELINE_LOG if (!kPipelineDebug) {} else std::cout
+#define PIPELINE_FLUSH() do { if (kPipelineDebug) std::cout.flush(); } while (false)
+
+DataDispatcher::DataDispatcher(cudaRing1D* sourceRing, cudaRingPD* targetRing,
+	                               eventBuild* builder, rawProducer* rawKafkaProducer,
+	                               HeatmapController* heatmapController) :
     m_sourceRing(sourceRing),
     m_targetRing(targetRing),
     m_builder(builder),
@@ -72,7 +79,7 @@ int DataDispatcher::start() {
     m_dispatchThread = std::thread(&DataDispatcher::dispatchLoop, this);
     m_gpuReaperThread = std::thread(&DataDispatcher::gpuReaperLoop, this);
     m_finalCleanupThread = std::thread(&DataDispatcher::finalCleanupLoop, this);
-    std::cout << "DataDispatcher started with a 3-thread pipeline." << std::endl;
+    PIPELINE_LOG << "DataDispatcher started with a 3-thread pipeline." << std::endl;
     return 0;
 }
 
@@ -85,13 +92,13 @@ int DataDispatcher::stop() {
     if (m_gpuReaperThread.joinable()) m_gpuReaperThread.join();
     if (m_finalCleanupThread.joinable()) m_finalCleanupThread.join();
 
-    std::cout << "DataDispatcher stopped." << std::endl;
+    PIPELINE_LOG << "DataDispatcher stopped." << std::endl;
     return 0;
 }
 
 void DataDispatcher::dispatchLoop() {
-    std::cout << "[DataDispatcher] dispatchLoop STARTED, entering main loop..." << std::endl;
-    std::cout.flush();
+    PIPELINE_LOG << "[DataDispatcher] dispatchLoop STARTED, entering main loop..." << std::endl;
+    PIPELINE_FLUSH();
 
     uint64_t loop_count = 0;
 
@@ -102,9 +109,9 @@ void DataDispatcher::dispatchLoop() {
         // 空数据时只做低频诊断，避免采集启动但无数据时刷屏。
         if (++loop_count % 5000 == 0) {
             unsigned int usedSize = m_sourceRing->getUsedSize();
-            std::cout << "[DataDispatcher] loop=" << loop_count
-                      << ", usedSize=" << usedSize
-                      << ", bias=" << bias << std::endl;
+            PIPELINE_LOG << "[DataDispatcher] loop=" << loop_count
+	                      << ", usedSize=" << usedSize
+	                      << ", bias=" << bias << std::endl;
         }
 
         // 2. 使用 bias 安全地获取下一个新数据块，不移动读指针
@@ -116,9 +123,9 @@ void DataDispatcher::dispatchLoop() {
         }
 
         // 【诊断日志】获取到数据块
-        std::cout << "[DataDispatcher] ========== Job #" << m_dispatchedId.load()
-                  << " 开始处理 ==========" << std::endl;
-        std::cout << "[DataDispatcher] pBar地址: " << std::hex << pBar << std::dec << std::endl;
+        PIPELINE_LOG << "[DataDispatcher] ========== Job #" << m_dispatchedId.load()
+	                  << " 开始处理 ==========" << std::endl;
+        PIPELINE_LOG << "[DataDispatcher] pBar地址: " << std::hex << pBar << std::dec << std::endl;
 
         // 3. 成功获取新数据块，分配任务ID
         unsigned int currentJobId = m_dispatchedId.fetch_add(1);
@@ -137,9 +144,9 @@ void DataDispatcher::dispatchLoop() {
         int kafkaResult = kafkaFuture.get();
         auto [prepResult, batchInfo, batchCount, totalDataBlocks] = gpuPrepFuture.get();
 
-        std::cout << "[DataDispatcher] Job #" << currentJobId
-                  << " CPU预处理完成, batchCount=" << batchCount
-                  << ", totalDataBlocks=" << totalDataBlocks << std::endl;
+        PIPELINE_LOG << "[DataDispatcher] Job #" << currentJobId
+	                  << " CPU预处理完成, batchCount=" << batchCount
+	                  << ", totalDataBlocks=" << totalDataBlocks << std::endl;
 
         (void)kafkaResult;
         if (prepResult != 0 || batchInfo == nullptr) {
@@ -174,18 +181,18 @@ void DataDispatcher::dispatchLoop() {
             continue;
         }
 
-        std::cout << "[DataDispatcher] Job #" << currentJobId
-                  << " got pWriteBar, bias=" << write_bias << std::endl;
+        PIPELINE_LOG << "[DataDispatcher] Job #" << currentJobId
+	                  << " got pWriteBar, bias=" << write_bias << std::endl;
 
         ParsedData* outputBuffer = static_cast<ParsedData*>(*pWriteBar);
         BatchInfo* d_batchInfo = nullptr;
 
-        std::cout << "[DataDispatcher] Job #" << currentJobId
-                  << " 准备启动GPU kernel..." << std::endl;
+        PIPELINE_LOG << "[DataDispatcher] Job #" << currentJobId
+	                  << " 准备启动GPU kernel..." << std::endl;
 
         if (m_builder->launchGpuKernel(pBar, pWriteBar, batchInfo, batchCount, totalDataBlocks, outputBuffer, buildEvent, &d_batchInfo) == 0) {
-            std::cout << "[DataDispatcher] ✓ Job #" << currentJobId
-                      << " GPU kernel启动成功，提交到回收队列" << std::endl;
+            PIPELINE_LOG << "[DataDispatcher] ✓ Job #" << currentJobId
+	                      << " GPU kernel启动成功，提交到回收队列" << std::endl;
             // 成功启动，将作业移交给 GPU 回收线程
             m_gpuReaperQueue.push({currentJobId, pBar, pWriteBar, buildEvent, batchInfo, d_batchInfo, totalDataBlocks});
         } else {
@@ -200,8 +207,8 @@ void DataDispatcher::dispatchLoop() {
 }
 
 void DataDispatcher::gpuReaperLoop() {
-    std::cout << "[DataDispatcher] gpuReaperLoop STARTED, entering main loop..." << std::endl;
-    std::cout.flush();
+    PIPELINE_LOG << "[DataDispatcher] gpuReaperLoop STARTED, entering main loop..." << std::endl;
+    PIPELINE_FLUSH();
 
     while (!m_stopRequested.load() || !m_gpuReaperQueue.empty()) {
         GpuJob job;
@@ -212,13 +219,13 @@ void DataDispatcher::gpuReaperLoop() {
             continue;
         }
 
-        std::cout << "[gpuReaperLoop] 开始处理 Job #" << job.id << std::endl;
+        PIPELINE_LOG << "[gpuReaperLoop] 开始处理 Job #" << job.id << std::endl;
 
         // 1. 等待 eventBuild GPU 任务完成
-        std::cout << "[gpuReaperLoop] Job #" << job.id << " 等待GPU完成..." << std::endl;
+        PIPELINE_LOG << "[gpuReaperLoop] Job #" << job.id << " 等待GPU完成..." << std::endl;
         cudaEventSynchronize(job.build_event);
         cudaEventDestroy(job.build_event);
-        std::cout << "[gpuReaperLoop] ✓ Job #" << job.id << " GPU处理完成" << std::endl;
+        PIPELINE_LOG << "[gpuReaperLoop] ✓ Job #" << job.id << " GPU处理完成" << std::endl;
 
         // 2. 准备启动热力图任务
         const ParsedData* data_ptr = static_cast<const ParsedData*>(*job.pBar_target);
@@ -230,7 +237,7 @@ void DataDispatcher::gpuReaperLoop() {
             std::lock_guard<std::mutex> lock(m_heatmapStreamMutex);
 
             // 3. 将目标内存附加到热力图流
-            std::cout << "[gpuReaperLoop] Job #" << job.id << " 绑定到热力图流..." << std::endl;
+            PIPELINE_LOG << "[gpuReaperLoop] Job #" << job.id << " 绑定到热力图流..." << std::endl;
             if (m_targetRing->attachBarToStream(job.pBar_target, m_heatmapStream, cudaMemAttachSingle) != 0) {
                 std::cerr << "[gpuReaperLoop] Job #" << job.id << " attachBarToStream failed, skip heatmap." << std::endl;
             }
@@ -249,7 +256,7 @@ void DataDispatcher::gpuReaperLoop() {
 
             if (m_heatmapController && job.totalDataBlocks > 0
                 && m_targetRing->getBarBoundStream(job.pBar_target) == m_heatmapStream) {
-                std::cout << "[gpuReaperLoop] Job #" << job.id << " 提交热力图任务" << std::endl;
+                PIPELINE_LOG << "[gpuReaperLoop] Job #" << job.id << " 提交热力图任务" << std::endl;
                 m_heatmapController->submitHeatmapTask(data_ptr, job.totalDataBlocks, m_heatmapStream, heatmapEvent);
             } else {
                 cudaEventRecord(heatmapEvent, m_heatmapStream);
@@ -258,7 +265,7 @@ void DataDispatcher::gpuReaperLoop() {
 
         // 4. 将作业移交给最终清理线程
         m_finalCleanupQueue.push({job.id, job.pBar_source, job.pBar_target, heatmapEvent});
-        std::cout << "[gpuReaperLoop] Job #" << job.id << " 提交到最终清理队列" << std::endl;
+        PIPELINE_LOG << "[gpuReaperLoop] Job #" << job.id << " 提交到最终清理队列" << std::endl;
 
         // 5. 清理此阶段的 CPU 和 GPU 资源
         if (job.batchInfo) delete[] job.batchInfo;
@@ -267,17 +274,17 @@ void DataDispatcher::gpuReaperLoop() {
         // 不在此调用 afterWrite()，因为热力图任务还未完成
         // afterWrite() 应该在 finalCleanupLoop 中调用，确保所有GPU任务完成后才释放写指针
         // m_targetRing->afterWrite();  // ← 移除，避免过早释放写指针导致bar复用冲突
-        std::cout << "[gpuReaperLoop] ✓ Job #" << job.id << " 完成，移交到最终清理" << std::endl;
+        PIPELINE_LOG << "[gpuReaperLoop] ✓ Job #" << job.id << " 完成，移交到最终清理" << std::endl;
     }
 }
 
 void DataDispatcher::finalCleanupLoop() {
-    std::cout << "[finalCleanupLoop] ========== 线程启动 ==========" << std::endl;
-    std::cout.flush();
+    PIPELINE_LOG << "[finalCleanupLoop] ========== 线程启动 ==========" << std::endl;
+    PIPELINE_FLUSH();
 
     try {
-        std::cout << "[finalCleanupLoop] 准备进入主循环..." << std::endl;
-        std::cout.flush();
+        PIPELINE_LOG << "[finalCleanupLoop] 准备进入主循环..." << std::endl;
+        PIPELINE_FLUSH();
 
         while (!m_stopRequested.load() || !m_finalCleanupQueue.empty()) {
             FinalCleanupJob job;
@@ -288,19 +295,19 @@ void DataDispatcher::finalCleanupLoop() {
                 continue;
             }
 
-            std::cout << "[finalCleanupLoop] 开始处理 Job #" << job.id << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] 开始处理 Job #" << job.id << std::endl;
 
             // 1. 等待热力图 GPU 任务完成
-            std::cout << "[finalCleanupLoop] Job #" << job.id << " 等待热力图完成..." << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 等待热力图完成..." << std::endl;
             if (job.heatmap_event) {
                 cudaEventSynchronize(job.heatmap_event);
                 cudaEventDestroy(job.heatmap_event);
             }
-            std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " 热力图完成" << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] ✓ Job #" << job.id << " 热力图完成" << std::endl;
 
             // 2. 将bar解绑回主机（用独立stream，避免被heatmap stream里后续job插队）
             // 必须在释放ring指针（afterWrite/afterRead/afterRead(source)）之前完成解绑，否则bar复用后CPU/GPU会并发访问同一块UM。
-            std::cout << "[finalCleanupLoop] Job #" << job.id << " 解绑bar到Host..." << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 解绑bar到Host..." << std::endl;
             bool attach_ok = true;
             if (m_targetRing->attachBarToHost(job.pBar_target, m_cleanupStream) != 0) attach_ok = false;
             if (m_sourceRing->attachBarToHost(job.pBar_source, m_cleanupStream) != 0) attach_ok = false;
@@ -310,7 +317,7 @@ void DataDispatcher::finalCleanupLoop() {
                           << " bar解绑失败: attach_ok=" << attach_ok
                           << ", syncErr=" << cudaGetErrorString(attachSyncErr) << std::endl;
             } else {
-                std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " bar已解绑" << std::endl;
+                PIPELINE_LOG << "[finalCleanupLoop] ✓ Job #" << job.id << " bar已解绑" << std::endl;
             }
 
             // 3. 定时发布热力图
@@ -319,7 +326,7 @@ void DataDispatcher::finalCleanupLoop() {
                 std::lock_guard<std::mutex> lock(m_heatmapStreamMutex);
                 // 同步 heatmap stream，确保所有排队的 scatter kernel 完成后 CPU 才能安全读直方图
                 cudaStreamSynchronize(m_heatmapStream);
-                std::cout << "[finalCleanupLoop] Job #" << job.id << " 发布热力图..." << std::endl;
+                PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 发布热力图..." << std::endl;
                 m_heatmapController->publishHeatmap(m_cleanupStream);
                 m_last_heatmap_publish_time = now;
             }
@@ -327,16 +334,16 @@ void DataDispatcher::finalCleanupLoop() {
             // 在所有 GPU 任务完成后调用 afterWrite()
             // 这样确保数据完全写入后才标记为"可读"
             // 配合 dispatchLoop 中的 getWriteBar(bias)，实现正确的流控
-            std::cout << "[finalCleanupLoop] Job #" << job.id << " 标记写入完成..." << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 标记写入完成..." << std::endl;
             m_targetRing->afterWrite();
-            std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " 写入完成，数据可读" << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] ✓ Job #" << job.id << " 写入完成，数据可读" << std::endl;
 
-            std::cout << "[finalCleanupLoop] Job #" << job.id << " 释放目标ring读指针..." << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 释放目标ring读指针..." << std::endl;
             m_targetRing->afterRead();
-            std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " 目标bar已回收" << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] ✓ Job #" << job.id << " 目标bar已回收" << std::endl;
 
             // 4. 有序释放源缓冲区
-            std::cout << "[finalCleanupLoop] Job #" << job.id << " 准备释放源bar..." << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] Job #" << job.id << " 准备释放源bar..." << std::endl;
             {
                 std::lock_guard<std::mutex> lock(m_commitMutex);
                 m_completedGpuJobs.insert(job.id);
@@ -352,20 +359,20 @@ void DataDispatcher::finalCleanupLoop() {
                 }
 
                 if (released_count > 0) {
-                    std::cout << "[finalCleanupLoop] ✓ 释放了 " << released_count
-                              << " 个源bar, 当前commitId=" << m_commitId.load() << std::endl;
+                    PIPELINE_LOG << "[finalCleanupLoop] ✓ 释放了 " << released_count
+	                              << " 个源bar, 当前commitId=" << m_commitId.load() << std::endl;
                 }
             }
 
-            std::cout << "[finalCleanupLoop] ✓ Job #" << job.id << " 完成" << std::endl;
+            PIPELINE_LOG << "[finalCleanupLoop] ✓ Job #" << job.id << " 完成" << std::endl;
         }
 
-        std::cout << "[finalCleanupLoop] 主循环退出" << std::endl;
+        PIPELINE_LOG << "[finalCleanupLoop] 主循环退出" << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "[finalCleanupLoop] 异常: " << e.what() << std::endl;
     } catch (...) {
         std::cerr << "[finalCleanupLoop] 未知异常" << std::endl;
     }
 
-    std::cout << "[finalCleanupLoop] ========== 线程结束 ==========" << std::endl;
+    PIPELINE_LOG << "[finalCleanupLoop] ========== 线程结束 ==========" << std::endl;
 }

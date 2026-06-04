@@ -1,0 +1,17 @@
+{
+  "cata": "TPX-0001",
+  "STOP_SHUTTER": {
+    "index1": {
+      "R/W": "Write",
+      "Pixel_matrix_configuration": {
+        "ALL": "0x0004"
+      }
+    },
+    "index2": {
+      "R/W": "Write",
+      "MatrixCtrl": {
+        "ALL": "0x0008"
+      }
+    }
+  }
+}

@@ -96,7 +96,7 @@ registerDaqApplication("${PV_PREFIX}")
 ## Initialize rosMonitor / rbcp UDP control path
 #####################################################
 # This prepares rbcpConfig's UDP sender before GUI sequence commands arrive.
-init("config.json")
+#init("config.json")
 
 ## Start any sequence programs
 #seq sncxxx,"user=egcsHost"

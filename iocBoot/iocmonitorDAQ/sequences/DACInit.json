@@ -1,0 +1,137 @@
+{
+  "cata": "TPX-0001",
+  "DACs_Init": {
+    "index1": {
+      "DAC_VbiasADC": {
+        "DAC_VbiasADC": 128
+      },
+      "R/W": "Write"
+    },
+    "index2": {
+      "DAC_VbiasDAC": {
+        "DAC_VbiasDAC": 8
+      },
+      "R/W": "Write"
+    },
+    "index3": {
+      "DAC_VbiasDiscPMOS": {
+        "DAC_VbiasDiscPMOS": 8
+      },
+      "R/W": "Write"
+    },
+    "index4": {
+      "DAC_VbiasDiscTRAFF": {
+        "DAC_VbiasDiscTRAFF": 8
+      },
+      "R/W": "Write"
+    },
+    "index5": {
+      "DAC_VbiasDiscTailNMOS": {
+        "DAC_VbiasDiscTailNMOS": 8
+      },
+      "R/W": "Write"
+    },
+    "index6": {
+      "DAC_VbiasIkrum": {
+        "DAC_VbiasIkrum": 128
+      },
+      "R/W": "Write"
+    },
+    "index7": {
+      "DAC_VbiasLevelShift": {
+        "DAC_VbiasLevelShift": 8
+      },
+      "R/W": "Write"
+    },
+    "index8": {
+      "DAC_VbiasPreamp": {
+        "DAC_VbiasPreamp": 8
+      },
+      "R/W": "Write"
+    },
+    "index9": {
+      "DAC_VcascDisc": {
+        "DAC_VcascDisc": 94
+      },
+      "R/W": "Write"
+    },
+    "index10": {
+      "DAC_VcascPreamp": {
+        "DAC_VcascPreamp": 136
+      },
+      "R/W": "Write"
+    },
+    "index11": {
+      "DAC_VcontrolVCO": {
+        "DAC_VcontrolVCO": 128
+      },
+      "R/W": "Write"
+    },
+    "index12": {
+      "DAC_Vfbk": {
+        "DAC_Vfbk": 40
+      },
+      "R/W": "Write"
+    },
+    "index13": {
+      "DAC_Vthreshold": {
+        "DAC_Vthreshold": 600
+      },
+      "R/W": "Write"
+    },
+    "index14": {
+      "DAC_VtpulseCoarse": {
+        "DAC_VtpulseCoarse": 200
+      },
+      "R/W": "Write"
+    },
+    "index15": {
+      "DAC_VtpulseFine": {
+        "DAC_VtpulseFine": 200
+      },
+      "R/W": "Write"
+    },
+    "index16": {
+      "VDAC_GAIN_VDAC_VcascDisc": {
+        "VDAC_GAIN_VDAC_VcascDisc": 10
+      },
+      "R/W": "Write"
+    },
+    "index17": {
+      "VDAC_GAIN_VDAC_VcascPreamp": {
+        "VDAC_GAIN_VDAC_VcascPreamp": 10
+      },
+      "R/W": "Write"
+    },
+    "index18": {
+      "VDAC_GAIN_VDAC_VcontrolVCO": {
+        "VDAC_GAIN_VDAC_VcontrolVCO": 10
+      },
+      "R/W": "Write"
+    },
+    "index19": {
+      "VDAC_GAIN_VDAC_Vfbk": {
+        "VDAC_GAIN_VDAC_Vfbk": 10
+      },
+      "R/W": "Write"
+    },
+    "index20": {
+      "VDAC_GAIN_VDAC_Vthreshold": {
+        "VDAC_GAIN_VDAC_Vthreshold": 10
+      },
+      "R/W": "Write"
+    },
+    "index21": {
+      "VDAC_GAIN_VDAC_VtpulseCoarse": {
+        "VDAC_GAIN_VDAC_VtpulseCoarse": 10
+      },
+      "R/W": "Write"
+    },
+    "index22": {
+      "VDAC_GAIN_VDAC_VtpulseFine": {
+        "VDAC_GAIN_VDAC_VtpulseFine": 10
+      },
+      "R/W": "Write"
+    }
+  }
+}

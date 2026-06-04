@@ -1,7 +1,7 @@
 // eventBuild.cpp
 
 #include "eventBuild.h"
-#include "eventBuilder_kernel_warp_opt.h" // 使用 Warp 优化版本的 CUDA kernel
+#include "eventBuilder_kernel.h" // TPX4 event parser CUDA kernel
 #include <iostream>
 #include <vector>
 #include <chrono>
@@ -207,11 +207,11 @@ void eventBuild::run() {
             }
 
             unsigned int totalSize = 0;
-            std::cout << "////////////////// Starting CUDA kernel (Warp Optimized) /////////////////////" << std::endl;
+            std::cout << "////////////////// Starting TPX4 event parser CUDA kernel /////////////////////" << std::endl;
             pR2->attachBarToStream(pBar, stream); // 绑定输入缓冲区到CUDA流
             pR1->attachBarToStream(pWriteBar, stream); //
-            // 调用 Warp 优化版本的 CUDA 封装函数进行数据解析
-            bool success = launch_process_bar_data_kernel_warp_opt(
+            // 调用 CUDA 封装函数进行 TPX4 event 数据解析
+            bool success = launch_process_bar_data_tpx4_event_kernel(
                 m_cudaContext,
                 static_cast<char*>(*pBar),
                 batchCount,
@@ -342,11 +342,18 @@ int eventBuild::launchGpuKernel(void** pBar, void** pWriteBar, const BatchInfo* 
         pR1->attachBarToStream(pWriteBar, stream, cudaMemAttachSingle);
     }
 
-    // 启动GPU核函数（调用 Warp 优化版本的简化 CUDA 函数）
+    // 启动GPU核函数（调用 TPX4 event parser 的简化 CUDA 函数）
     BatchInfo* d_batchInfo = nullptr;
-    bool success = launch_gpu_kernel_warp_opt_only(stream, static_cast<char*>(*pBar), batchInfo,
+    int effectiveHeadSize = headSize;
+    if (pR2) {
+        int* aux = pR2->getAux(pBar);
+        if (aux && aux[1] > 0) {
+            effectiveHeadSize = aux[1];
+        }
+    }
+    bool success = launch_tpx4_event_kernel_only(stream, static_cast<char*>(*pBar), batchInfo,
                                          batchCount, totalDataBlocks, outputBuffer, &d_batchInfo,
-                                         headSize);
+                                         effectiveHeadSize);
 
     if (!success) {
         // 失败时解绑

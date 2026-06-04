@@ -2,6 +2,7 @@
 #include "GpuDataUtils.hpp" // 包含独立的GPU辅助工具头文件
 #include <iostream>
 #include <stdexcept>
+#include <cstdio>
 
 // =========================================================================
 // heatmapProcessor 内部使用的 CUDA 核函数
@@ -13,16 +14,31 @@
  */
 __global__ void filterDataKernel(const ParsedData* pData, size_t num_elements, bool* valid_flags) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= num_elements) return;
-    const ParsedData& pd = pData[i];
-    
-    // 使用 GpuDataUtils 类来调用辅助函数
-    bool is_valid = (!GpuDataUtils::isAllZeroDevice(pd) &&
-                     pd.Pileup == 0 &&
-                     pd.EoC <= 223);
-                     
-    valid_flags[i] = is_valid;
-}
+	    if (i >= num_elements) return;
+	    const ParsedData& pd = pData[i];
+
+	    // 使用 GpuDataUtils 类来调用辅助函数
+	    bool is_all_zero = GpuDataUtils::isAllZeroDevice(pd);
+	    bool is_valid = (!is_all_zero && pd.EoC <= 223);
+
+	    valid_flags[i] = is_valid;
+
+	    if (i < 16 || (is_valid && i < 2048)) {
+	        printf("[heatmapFilter] i=%d valid=%u zero=%u PID=%llu SID=%u TPX4=%u EoC=%u Col=%d Row=%d ToA=%u ToT=%u POS=%d\\n",
+	               i,
+	               (unsigned int)is_valid,
+	               (unsigned int)is_all_zero,
+	               (unsigned long long)pd.PID,
+	               (unsigned int)pd.SID,
+	               (unsigned int)pd.TPX4_ID,
+	               (unsigned int)pd.EoC,
+	               pd.Col,
+	               pd.Row,
+	               (unsigned int)pd.ToA,
+	               (unsigned int)pd.ToT,
+	               pd.POS);
+	    }
+	}
 
 
 // ===================================================================

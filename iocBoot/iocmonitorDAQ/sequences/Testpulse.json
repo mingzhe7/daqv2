@@ -30,13 +30,13 @@
           
           "index5": {
             "TestPulseEnBottom0": {
-              "ALL": "0xffff"
+              "ALL": "0x00FF"
             }
           },
 
           "index6": {
             "TestPulseEnTop0": {
-              "enable": "0x0001"
+              "enable": "0x00FF"
             }
           },
           "index7": {

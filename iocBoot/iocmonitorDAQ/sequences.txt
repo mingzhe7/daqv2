@@ -1,0 +1,12 @@
+1. netinit
+2. clkinit
+3. reginit(fpga)
+4. tpx4init
+5. globaldac(optional)
+5. datadriver
+6. sfp(optional)
+7. pixelconf
+8. testpulse(optional)
+
+source venv/bin/activate
+python run_gui.py

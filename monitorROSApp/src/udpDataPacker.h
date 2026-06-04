@@ -14,7 +14,7 @@
  * udpDataPacker：UDP 模式下的数据打包器。
  *
  * 架构与 dataPacker 完全对齐（两线程异步释放），只删 grouping 那一层：
- *   - 1 个 ringProcessingThread：解析 40B 头/验 24B 尾 → push 到 packet_queue
+ *   - 1 个 ringProcessingThread：解析 40B 头/验 16B 尾 → push 到 packet_queue
  *   - 1 个 aggregateThread：从 packet_queue 取包 → 写 cudaRing1D bar →
  *                          commit 时通过 return_queue 反馈 pushSize 给解析线程
  *   - 解析线程外层从 return_queue pop 出累积消费字节数 → popSnap → readSnap 回退
@@ -46,7 +46,7 @@ protected:
         char*    ptr;        // ring 原地指针，aggregate 拷贝完后才能 popSnap
         uint64_t pid;
         uint16_t sid;
-        uint32_t size;       // 整包字节数（含 40B 头 + payload + 24B 尾）
+        uint32_t size;       // 整包字节数（含 40B 头 + payload + 16B 尾）
         size_t   ringIndex;  // UDP 模式恒为 0，保留字段对齐 dataPacker 语义
         size_t   pushSize;   // 自上次"成功推完一个 packet"以来 ring 上消费的字节数
     };
@@ -72,13 +72,14 @@ private:
     ThreadSafeQueue<PacketInfo>                  packet_queue;
     std::unique_ptr<ThreadSafeQueue<returnData>> return_queue;
 
-    // 与 dataPacker 严格一致的常量（不能改，否则 bar 兼容性破坏）
+    // UDP 帧格式: head(8)+T0(8)+T0_sync(8)+PID/SID/FEB/TPX4(8)+size(8)
+    //           + TPX4 data + checksum(8)+end(8)
     static constexpr uint64_t TPX4_DATA_HEADER      = 0xa0a0a0a0b0b0b0b0ULL;
     static constexpr uint64_t TPX4_LASTROUND_HEADER = 0xc0c0c0c0d0d0d0d0ULL;
     static constexpr uint64_t PACKET_END_MAGIC      = 0xe0e0e0e0ccddeeffULL;
     static constexpr int      HEADER_PARSE_SIZE     = 40;
-    static constexpr int      LOGICAL_HEADER_SIZE   = 32;
-    static constexpr int      END_SIZE              = 24;
+    static constexpr int      LOGICAL_HEADER_SIZE   = 40;
+    static constexpr int      END_SIZE              = 16;
 };
 
 #endif // UDPDATAPACKER_H
