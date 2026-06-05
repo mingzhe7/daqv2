@@ -26,7 +26,12 @@
         "bins_1d": 4096,
         "chip_rows": 512,
         "chip_cols": 448,
-        "layout": [[0, 1], [2, 3]],
+        "layout": [[0]],
+        "layout_note": "Set layout to [[0, 1], [2, 3]] for four-chip mode.",
+        "layout_presets": {
+            "one_chip": [[0]],
+            "four_chips": [[0, 1], [2, 3]]
+        },
         "rows_3d": 128,
         "cols_3d": 128,
         "depth_3d": 64
