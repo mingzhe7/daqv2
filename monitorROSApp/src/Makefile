@@ -51,6 +51,13 @@ $(CUDA_LIB_DirectHistogram): $(SRC_DIR)/DirectHistogram.cu $(SRC_DIR)/DirectHist
 
 rosApp:
 
+# ---- 聚类模块测试（CPU golden，纯主机代码，不进 all/install）----
+# 用法：make -f Makefile test_clusterGolden && ./test_clusterGolden
+CLUSTER_GOLDEN_SRCS := $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp \
+                       $(SRC_DIR)/test_clusterGolden.cpp
+test_clusterGolden: $(CLUSTER_GOLDEN_SRCS) $(SRC_DIR)/clusterGolden.h $(SRC_DIR)/clusterSynthData.h
+	g++ -std=c++17 -O2 -Wall -Wextra -I $(SRC_DIR) -o $@ $(CLUSTER_GOLDEN_SRCS)
+
 include $(TOP)/configure/CONFIG
 #----------------------------------------
 #  ADD MACRO DEFINITIONS AFTER THIS LINE
