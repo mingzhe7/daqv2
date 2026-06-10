@@ -134,4 +134,40 @@ bool launch_bucket_sort_by_slice(
     ClusterInputSoA sorted,
     ClusterBuckets buckets);
 
+/**
+ * @brief L3：桶内并查集聚类（一 block 一桶）
+ *
+ * 对每个 slice 桶内的命中做 Chebyshev 距离 ≤ d 且 |ΔToA| ≤ s 的连通合并：
+ *  - labels[k] 初始 = k（k 为 sorted 数组下标，全局唯一，跨桶不撞号）
+ *  - 合并仅经 atomicMin 把大根挂到小根（单调下钩，无 ABA、无收敛回环）；
+ *    union 阶段不做路径压缩，根查找为只读游走，写竞争为零
+ *  - 桶命中 ≤ 1024 时 gx/gy/toa 载入 shared memory；超出走全局内存 fallback
+ *  - 本层不跨桶（halo 由 L4 负责）；ΔToA 不处理 16-bit 回绕
+ *    （slice 公式核定后由桶边界语义保证，见计划文档风险表）
+ *
+ * 桶内当前为全对比较 O(cnt²)（典型桶仅十到百级命中）；若 Nsight 实测 L3
+ * 成为瓶颈，再升级为计划文档的 cell-list 空间索引（Step 7 调优钩子）。
+ *
+ * @param labels [out] 并查集标签数组，容量 ≥ capacity；调用后未扁平化
+ */
+bool launch_cluster_within_buckets(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    int numSlices,
+    ClusterBuckets buckets,
+    int32_t* labels);
+
+/**
+ * @brief 把标签扁平化为根标号（labels[k] = 所在簇的最小 sorted 下标）
+ *
+ * 在所有 union（L3 桶内 + L4 跨桶）完成后调用一次；与 union 不并发。
+ */
+bool launch_flatten_labels(
+    cudaStream_t stream,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    int32_t* labels);
+
 #endif // PIXEL_CLUSTER_H

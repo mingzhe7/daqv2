@@ -23,6 +23,8 @@ __constant__ int PC_CHIP_OFFSET_COL[MAX_CHIPS] = {0};
 __constant__ int PC_NUM_CHIPS = 1;
 __constant__ int PC_GLOBAL_COLS = 448;  // 全局图像列数，POS 计算与 eventBuilder 一致
 __constant__ int PC_DROP_PILEUP = 1;
+__constant__ int PC_D = 1;              // 空间连通半径（Chebyshev）
+__constant__ int PC_S_TICKS = 16;       // 时间符合窗口（ToA tick）
 
 void syncClusterParams(const HistogramDimensions& dims, const PixelClusterConfig& config) {
     const int drop_pileup = config.drop_pileup ? 1 : 0;
@@ -31,6 +33,8 @@ void syncClusterParams(const HistogramDimensions& dims, const PixelClusterConfig
     cudaMemcpyToSymbol(PC_NUM_CHIPS, &dims.num_chips, sizeof(int));
     cudaMemcpyToSymbol(PC_GLOBAL_COLS, &dims.cols_2d, sizeof(int));
     cudaMemcpyToSymbol(PC_DROP_PILEUP, &drop_pileup, sizeof(int));
+    cudaMemcpyToSymbol(PC_D, &config.d, sizeof(int));
+    cudaMemcpyToSymbol(PC_S_TICKS, &config.s_ticks, sizeof(int));
     cudaDeviceSynchronize();
     std::printf("[syncClusterParams] 同步完成: num_chips=%d d=%d s=%d minPts=%d drop_pileup=%d\n",
                 dims.num_chips, config.d, config.s_ticks, config.minPts, drop_pileup);
@@ -280,6 +284,155 @@ bool launch_bucket_sort_by_slice(
     err = cudaGetLastError();
     if (err != cudaSuccess) {
         std::fprintf(stderr, "[pixelCluster] L2 kernel 启动失败: %s\n", cudaGetErrorString(err));
+        return false;
+    }
+    return true;
+}
+
+// ============================================================================
+// L3 kernels：桶内并查集聚类（init → 桶内 union；flatten 在所有 union 后单独跑）
+// ============================================================================
+
+namespace {
+/// 单 block 处理的桶容量上限：超过则退回全局内存路径（大桶 fallback）
+constexpr int L3_SHARED_CAP = 1024;
+} // namespace
+
+/// 只读游走找根（union 阶段不写 label，无路径压缩，与 atomicMin 下钩无竞争）
+__device__ inline int32_t findRootReadonly(const int32_t* labels, int32_t x) {
+    while (labels[x] != x) x = labels[x];
+    return x;
+}
+
+/**
+ * @brief 合并两命中所在的簇：把大根经 atomicMin 挂到小根（单调下钩）
+ *
+ * atomicMin 返回旧值：旧值 == 大根说明挂接成功；否则别的线程已抢先合并，
+ * 从返回的旧值重新找根重试。重试只发生在同一对根的竞争瞬间，非数据收敛回环。
+ */
+__device__ inline void unionHits(int32_t* labels, int32_t a, int32_t b) {
+    int32_t ra = findRootReadonly(labels, a);
+    int32_t rb = findRootReadonly(labels, b);
+    while (ra != rb) {
+        const int32_t hi = ra > rb ? ra : rb;
+        const int32_t lo = ra > rb ? rb : ra;
+        const int32_t old = atomicMin(&labels[hi], lo);
+        if (old == hi) break; // 挂接成功
+        ra = findRootReadonly(labels, old);
+        rb = findRootReadonly(labels, lo);
+    }
+}
+
+/// 标签初始化：labels[k] = k（k 为 sorted 数组下标，全局唯一）
+__global__ void initLabelsKernel(const unsigned int* nValid, int32_t* labels) {
+    const unsigned int n = *nValid;
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
+        labels[i] = (int32_t)i;
+    }
+}
+
+/**
+ * @brief 桶内聚类：一 block 一桶，全对比较 + atomicMin union
+ *
+ * 桶 ≤ L3_SHARED_CAP 时 gx/gy/toa 进 shared memory；更大的桶直接读全局内存
+ * （大桶 fallback，正确性相同，带宽换容量）。labels 始终在全局内存——
+ * L4 的跨桶 union 要与之衔接。
+ */
+__global__ void clusterBucketKernel(ClusterInputSoA sorted, const int32_t* offsets,
+                                    int32_t* labels) {
+    __shared__ int s_gx[L3_SHARED_CAP];
+    __shared__ int s_gy[L3_SHARED_CAP];
+    __shared__ unsigned short s_toa[L3_SHARED_CAP];
+
+    const int bucket = blockIdx.x;
+    const int32_t off = offsets[bucket];
+    const int32_t cnt = offsets[bucket + 1] - off;
+    if (cnt < 2) return;
+
+    const bool useShared = cnt <= L3_SHARED_CAP;
+    if (useShared) {
+        for (int k = threadIdx.x; k < cnt; k += blockDim.x) {
+            s_gx[k] = sorted.gx[off + k];
+            s_gy[k] = sorted.gy[off + k];
+            s_toa[k] = sorted.toa[off + k];
+        }
+        __syncthreads();
+    }
+
+    const int d = PC_D;
+    const int s = PC_S_TICKS;
+    for (int i = threadIdx.x; i < cnt; i += blockDim.x) {
+        const int gxi = useShared ? s_gx[i] : sorted.gx[off + i];
+        const int gyi = useShared ? s_gy[i] : sorted.gy[off + i];
+        const int toai = useShared ? (int)s_toa[i] : (int)sorted.toa[off + i];
+        for (int j = i + 1; j < cnt; ++j) {
+            const int gxj = useShared ? s_gx[j] : sorted.gx[off + j];
+            const int gyj = useShared ? s_gy[j] : sorted.gy[off + j];
+            const int toaj = useShared ? (int)s_toa[j] : (int)sorted.toa[off + j];
+            if (abs(gxi - gxj) <= d && abs(gyi - gyj) <= d && abs(toai - toaj) <= s) {
+                unionHits(labels, off + i, off + j);
+            }
+        }
+    }
+}
+
+/// 扁平化：labels[k] = 根标号（须在所有 union 完成后调用，与 union 不并发）
+__global__ void flattenLabelsKernel(const unsigned int* nValid, int32_t* labels) {
+    const unsigned int n = *nValid;
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
+        int32_t r = labels[i];
+        while (labels[r] != r) r = labels[r];
+        labels[i] = r;
+    }
+}
+
+bool launch_cluster_within_buckets(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    int numSlices,
+    ClusterBuckets buckets,
+    int32_t* labels)
+{
+    if (!sorted.gx || !sorted.gy || !sorted.toa || !sorted.slice || !sorted.src_idx ||
+        !nValid || numSlices <= 0 || !buckets.offsets || !labels) {
+        std::fprintf(stderr, "[pixelCluster] launch_cluster_within_buckets 参数无效\n");
+        return false;
+    }
+
+    const int threads = 256;
+    const int blocks = (int)((std::max(capacity, 1u) + threads - 1) / threads);
+    initLabelsKernel<<<blocks, threads, 0, stream>>>(nValid, labels);
+    clusterBucketKernel<<<numSlices, threads, 0, stream>>>(sorted, buckets.offsets, labels);
+
+    const cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        std::fprintf(stderr, "[pixelCluster] L3 kernel 启动失败: %s\n", cudaGetErrorString(err));
+        return false;
+    }
+    return true;
+}
+
+bool launch_flatten_labels(
+    cudaStream_t stream,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    int32_t* labels)
+{
+    if (!nValid || !labels) {
+        std::fprintf(stderr, "[pixelCluster] launch_flatten_labels 参数无效\n");
+        return false;
+    }
+    const int threads = 256;
+    const int blocks = (int)((std::max(capacity, 1u) + threads - 1) / threads);
+    flattenLabelsKernel<<<blocks, threads, 0, stream>>>(nValid, labels);
+    const cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        std::fprintf(stderr, "[pixelCluster] flatten kernel 启动失败: %s\n",
+                     cudaGetErrorString(err));
         return false;
     }
     return true;

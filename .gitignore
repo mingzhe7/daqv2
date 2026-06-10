@@ -49,3 +49,4 @@ db/
 test_clusterGolden
 test_pixelClusterL1
 test_pixelClusterL2
+test_pixelClusterL3
