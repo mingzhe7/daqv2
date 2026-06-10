@@ -51,12 +51,29 @@ $(CUDA_LIB_DirectHistogram): $(SRC_DIR)/DirectHistogram.cu $(SRC_DIR)/DirectHist
 
 rosApp:
 
-# ---- 聚类模块测试（CPU golden，纯主机代码，不进 all/install）----
-# 用法：make -f Makefile test_clusterGolden && ./test_clusterGolden
+# ---- 聚类模块（libpixelCluster.so，Step 7 接入 all/install）----
+CUDA_LIB_pixelCluster := $(SRC_DIR)/libpixelCluster.so
+pixelCluster: $(CUDA_LIB_pixelCluster)
+$(CUDA_LIB_pixelCluster): $(SRC_DIR)/pixelCluster.cu $(SRC_DIR)/pixelCluster.h \
+                          $(SRC_DIR)/pixelClusterCommon.cuh $(SRC_DIR)/tpx4Parse.cuh
+	nvcc $(NVCC_FLAGS) -I $(CUDA_INC) -I $(SRC_DIR) -o $@ $<
+	cp -f $@ $(CUDA_LIB_DIR)/
+
+# ---- 聚类模块测试（不进 all/install）----
+# 用法：make -f Makefile test_clusterGolden && ./test_clusterGolden（纯 CPU）
+#       make -f Makefile test_pixelClusterL1 && ./test_pixelClusterL1（需 GPU）
 CLUSTER_GOLDEN_SRCS := $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp \
                        $(SRC_DIR)/test_clusterGolden.cpp
 test_clusterGolden: $(CLUSTER_GOLDEN_SRCS) $(SRC_DIR)/clusterGolden.h $(SRC_DIR)/clusterSynthData.h
 	g++ -std=c++17 -O2 -Wall -Wextra -I $(SRC_DIR) -o $@ $(CLUSTER_GOLDEN_SRCS)
+
+test_pixelClusterL1: $(SRC_DIR)/test_pixelClusterL1.cu $(SRC_DIR)/pixelCluster.cu \
+                     $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/pixelClusterCommon.cuh \
+                     $(SRC_DIR)/tpx4Parse.cuh $(SRC_DIR)/clusterRawTestUtil.h \
+                     $(SRC_DIR)/eventBuilder_kernel.cu
+	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
+	    $(SRC_DIR)/test_pixelClusterL1.cu $(SRC_DIR)/pixelCluster.cu \
+	    $(SRC_DIR)/eventBuilder_kernel.cu
 
 include $(TOP)/configure/CONFIG
 #----------------------------------------

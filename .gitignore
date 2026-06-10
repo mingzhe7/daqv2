@@ -47,3 +47,4 @@ db/
 .vscode/
 **/__pycache__/
 test_clusterGolden
+test_pixelClusterL1

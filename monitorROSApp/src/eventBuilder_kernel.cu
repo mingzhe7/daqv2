@@ -6,6 +6,7 @@
 
 #include "eventBuilder_kernel.h"
 #include "heatmapProcessor.h"  // HistogramDimensions, MAX_CHIPS
+#include "tpx4Parse.cuh"       // RawPacketHeader / BatchInfo / parse64bit 共享定义
 #include <cuda_runtime.h>
 #include <iostream>
 #include "cudaRingPD.h"
@@ -72,94 +73,7 @@ void destroy_cuda_context(CudaContext* context) {
     }
 }
 
-// ============================================================================
-// 数据结构定义
-// ============================================================================
-
-// bar 中的包头布局（40字节，包含 UDP/DAQ 帧头 magic word）
-struct __attribute__((packed)) RawPacketHeader {
-    uint64_t magic_word;        // 数据段标记: a0...b0 或 c0...d0
-    uint64_t t0;                // 时间戳T0
-    uint64_t t0_sync;           // 同步时间戳
-    uint64_t pid_sid_feb_word;  // PID/SID/FEB_ID复合字段
-    uint64_t size_field;        // 数据大小字段（不参与解析，仅占位）
-};
-
-// 批次元数据
-struct BatchInfo {
-    unsigned int cumulativeDataBlocks;  // 累积数据块数
-    unsigned int batchStartOffset;      // 批次起始偏移
-};
-
-// ============================================================================
-// 设备端辅助函数
-// ============================================================================
-
-/**
- * @brief TPX4 64位数据解析函数
- *
- * 解析TPX4像素数据的各个位字段，并计算二维坐标
- */
-__host__ __device__ ParsedData parse64bit(uint64_t data) {
-    ParsedData pd;
-
-    // 位字段提取
-    pd.Top          = (data >> 63) & 0x1;
-    pd.EoC          = (data >> 55) & 0xFF;
-    pd.SPGroup      = (data >> 51) & 0xF;
-    pd.SPixel       = (data >> 49) & 0x3;
-    pd.Pixel        = (data >> 46) & 0x1F;
-    pd.ToA          = (data >> 30) & 0xFFFF;
-    pd.ufToA_start  = (data >> 26) & 0xF;
-    pd.ufToA_stop   = (data >> 22) & 0xF;
-    pd.fToA_rise    = (data >> 17) & 0x1F;
-    pd.fToA_fall    = (data >> 12) & 0x1F;
-    pd.ToT          = (data >> 1)  & 0x7FF;
-    pd.Pileup       = data & 0x1;
-
-    // 坐标转换（考虑Top位影响）
-    int Eoc = pd.EoC;
-    int Sp = pd.SPGroup;
-    int Pix = pd.Pixel;
-
-    if (pd.Top) {
-        Eoc = 223 - pd.EoC;
-        Sp  = 15  - pd.SPGroup;
-        Pix = 31  - pd.Pixel;
-    }
-
-    pd.Col = 2 * Eoc + (int)((Pix % 8) / 4);
-    pd.Row = Pix % 4 + (int)(Pix / 8) * 4 + Sp * 16 + pd.Top * 256;
-
-    return pd;
-}
-
-/**
- * @brief 二分查找数据块所属批次
- *
- * 时间复杂度：O(log N)
- * 查找最后一个满足 cumulativeDataBlocks <= globalDataBlockIndex 的批次
- */
-__device__ int find_batch_idx_binary_search(
-    const BatchInfo* batchInfo,
-    int batchCount,
-    unsigned int globalDataBlockIndex)
-{
-    int low = 0;
-    int high = batchCount - 1;
-    int result = 0;
-
-    while (low <= high) {
-        int mid = low + (high - low) / 2;
-        if (batchInfo[mid].cumulativeDataBlocks <= globalDataBlockIndex) {
-            result = mid;
-            low = mid + 1;
-        } else {
-            high = mid - 1;
-        }
-    }
-    return result;
-}
+// 数据结构与解析函数已移至 tpx4Parse.cuh（与 pixelCluster 共用单一事实来源）
 
 // ============================================================================
 // Grid-stride event parser kernel
