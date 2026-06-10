@@ -134,34 +134,73 @@ void runAndCompare(const std::vector<RawTestPacket>& packets,
     std::vector<RefSoARow> refRows;
     cpuReference(packets, dims, config.drop_pileup ? 1 : 0, refParsed, refRows);
 
-    // 统一内存分配（与项目 cudaMallocManaged 风格一致）
+    // 统一内存分配：cudaMemAttachHost 标志，CPU 先安全填充（AGX Orin 流绑定协议）
     char* d_bar = nullptr;
     BatchInfo* d_batch = nullptr;
     ParsedData* d_allParsed = nullptr;
     unsigned int* d_validCount = nullptr;
     ClusterInputSoA soa{};
     const size_t cap = std::max<size_t>(totalBlocks, 1);
-    CHECK_CUDA(cudaMallocManaged(&d_bar, std::max<size_t>(barHost.size(), 1)));
-    CHECK_CUDA(cudaMallocManaged(&d_batch, batchHost.size() * sizeof(BatchInfo)));
-    CHECK_CUDA(cudaMallocManaged(&d_allParsed, cap * sizeof(ParsedData)));
-    CHECK_CUDA(cudaMallocManaged(&d_validCount, sizeof(unsigned int)));
-    CHECK_CUDA(cudaMallocManaged(&soa.gx, cap * sizeof(int)));
-    CHECK_CUDA(cudaMallocManaged(&soa.gy, cap * sizeof(int)));
-    CHECK_CUDA(cudaMallocManaged(&soa.toa, cap * sizeof(uint16_t)));
-    CHECK_CUDA(cudaMallocManaged(&soa.slice, cap * sizeof(int32_t)));
-    CHECK_CUDA(cudaMallocManaged(&soa.src_idx, cap * sizeof(int32_t)));
+    const size_t barBytes = std::max<size_t>(barHost.size(), 1);
+    const size_t batchBytes = batchHost.size() * sizeof(BatchInfo);
+    CHECK_CUDA(cudaMallocManaged(&d_bar, barBytes, cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&d_batch, batchBytes, cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&d_allParsed, cap * sizeof(ParsedData), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&d_validCount, sizeof(unsigned int), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&soa.gx, cap * sizeof(int), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&soa.gy, cap * sizeof(int), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&soa.toa, cap * sizeof(uint16_t), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&soa.slice, cap * sizeof(int32_t), cudaMemAttachHost));
+    CHECK_CUDA(cudaMallocManaged(&soa.src_idx, cap * sizeof(int32_t), cudaMemAttachHost));
     std::copy(barHost.begin(), barHost.end(), d_bar);
     std::copy(batchHost.begin(), batchHost.end(), d_batch);
 
     cudaStream_t stream = nullptr;
     CHECK_CUDA(cudaStreamCreate(&stream));
 
+    // GPU 用前：绑定到处理流（cudaMemAttachSingle）
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_bar, barBytes, cudaMemAttachSingle));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_batch, batchBytes, cudaMemAttachSingle));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_allParsed, cap * sizeof(ParsedData),
+                                        cudaMemAttachSingle));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_validCount, sizeof(unsigned int),
+                                        cudaMemAttachSingle));
+    CHECK(attachClusterSoAToStream(stream, soa, cap, cudaMemAttachSingle), "SoA 绑定失败");
+
     syncClusterParams(dims, config);
     CHECK(launch_extract_cluster_input(stream, d_bar, d_batch, (int)batchHost.size(),
                                        (int)sizeof(RawPacketHeader), totalBlocks,
                                        d_allParsed, soa, d_validCount),
           "L1 kernel 启动失败");
+
+    // eventBuild kernel 交叉比对在同一流上排队（CPU 校验统一放在后面）
+    ParsedData* ebParsed = nullptr;
+    BatchInfo* eb_d_batch = nullptr;
+    if (totalBlocks > 0) {
+        CHECK_CUDA(cudaMallocManaged(&ebParsed, cap * sizeof(ParsedData), cudaMemAttachHost));
+        CHECK_CUDA(cudaStreamAttachMemAsync(stream, ebParsed, cap * sizeof(ParsedData),
+                                            cudaMemAttachSingle));
+        syncChipLayoutToEventBuilder(dims);
+        CHECK(launch_tpx4_event_kernel_only(stream, d_bar, batchHost.data(),
+                                            (int)batchHost.size(), totalBlocks, ebParsed,
+                                            &eb_d_batch, (int)sizeof(RawPacketHeader)),
+              "eventBuilder kernel 启动失败");
+    }
     CHECK_CUDA(cudaDeviceSynchronize());
+
+    // CPU 读结果前：回绑 Host 并同步流
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_bar, barBytes, cudaMemAttachHost));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_batch, batchBytes, cudaMemAttachHost));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_allParsed, cap * sizeof(ParsedData),
+                                        cudaMemAttachHost));
+    CHECK_CUDA(cudaStreamAttachMemAsync(stream, d_validCount, sizeof(unsigned int),
+                                        cudaMemAttachHost));
+    CHECK(attachClusterSoAToStream(stream, soa, cap, cudaMemAttachHost), "SoA 回绑失败");
+    if (ebParsed) {
+        CHECK_CUDA(cudaStreamAttachMemAsync(stream, ebParsed, cap * sizeof(ParsedData),
+                                            cudaMemAttachHost));
+    }
+    CHECK_CUDA(cudaStreamSynchronize(stream));
 
     // 比对 1：有效命中数
     CHECK(*d_validCount == refRows.size(), "N_valid 与 CPU 参考不一致");
@@ -172,16 +211,7 @@ void runAndCompare(const std::vector<RawTestPacket>& packets,
     }
 
     // 比对 2b：与现 eventBuild kernel 输出逐字段交叉比对（同一 bar，GPU 对 GPU）
-    if (totalBlocks > 0) {
-        ParsedData* ebParsed = nullptr;
-        BatchInfo* eb_d_batch = nullptr;
-        CHECK_CUDA(cudaMallocManaged(&ebParsed, cap * sizeof(ParsedData)));
-        syncChipLayoutToEventBuilder(dims);
-        CHECK(launch_tpx4_event_kernel_only(stream, d_bar, batchHost.data(),
-                                            (int)batchHost.size(), totalBlocks, ebParsed,
-                                            &eb_d_batch, (int)sizeof(RawPacketHeader)),
-              "eventBuilder kernel 启动失败");
-        CHECK_CUDA(cudaDeviceSynchronize());
+    if (ebParsed) {
         for (unsigned int i = 0; i < totalBlocks; ++i) {
             CHECK(sameParsed(ebParsed[i], d_allParsed[i]),
                   "L1 输出与 eventBuild kernel 输出不一致");

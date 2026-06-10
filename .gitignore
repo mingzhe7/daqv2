@@ -48,3 +48,4 @@ db/
 **/__pycache__/
 test_clusterGolden
 test_pixelClusterL1
+test_pixelClusterL2

@@ -46,11 +46,37 @@ struct ClusterInputSoA {
 };
 
 /**
+ * @brief L2 计数排序的桶结构（CSR 偏移 + 工作区，由调用方分配，统一内存）
+ */
+struct ClusterBuckets {
+    int32_t* offsets; ///< [numSlices+1]，offsets[b]..offsets[b+1] 为桶 b 的命中区间
+    int32_t* count;   ///< [numSlices] 工作区（计数）
+    int32_t* cursor;  ///< [numSlices] 工作区（散射游标）
+};
+
+/**
  * @brief 把芯片布局与聚类参数同步到本模块的 GPU __constant__（仿 syncDirectHistogramDims）
  *
  * 必须在首次 launch 前调用；dims/config 变更后须重新调用。
  */
 void syncClusterParams(const HistogramDimensions& dims, const PixelClusterConfig& config);
+
+/**
+ * AGX Orin 统一内存流绑定协议（无 concurrentManagedAccess，与
+ * eventBuild::attachBarToStream / heatmapProcessor::attachInternalToStream 同款）：
+ *   1. 分配：cudaMallocManaged(&p, size, cudaMemAttachHost)
+ *   2. GPU 用前：attach*ToStream(stream, ..., cudaMemAttachSingle)
+ *   3. CPU 读结果前：attach*ToStream(stream, ..., cudaMemAttachHost) + cudaStreamSynchronize
+ * 集成层（dispatcher）负责调用；launch_* 本身不做绑定。
+ */
+
+/// 绑定一组 SoA 缓冲到流；mode = cudaMemAttachSingle（GPU 用）或 cudaMemAttachHost（CPU 用）
+bool attachClusterSoAToStream(cudaStream_t stream, const ClusterInputSoA& soa,
+                              size_t capacity, unsigned int mode);
+
+/// 绑定 L2 桶结构到流
+bool attachClusterBucketsToStream(cudaStream_t stream, const ClusterBuckets& buckets,
+                                  int numSlices, unsigned int mode);
 
 /**
  * @brief L1：解析 raw bar + 有效性过滤 + SoA 提取
@@ -81,5 +107,31 @@ bool launch_extract_cluster_input(
     ParsedData* pAllParsed,
     ClusterInputSoA soa,
     unsigned int* validCount);
+
+/**
+ * @brief L2：按 slice 号计数排序分桶（三 kernel：计数 → 前缀和 → 散射）
+ *
+ * 输入命中（顺序任意、时间乱序）被重排为按 slice 非降序的紧凑数组，
+ * 桶间时间有序；桶内顺序未定义（L3 不依赖桶内顺序）。
+ * 越界 slice（<0 或 ≥numSlices）被钳制到边界桶——正常数据不应出现，
+ * 该行为仅为防御（slice 公式核定后由 L1 保证范围）。
+ *
+ * @param stream    CUDA 流（与 L1 同流则自动串联，无需主机同步）
+ * @param in        L1 产出的紧凑 SoA（只读）
+ * @param nValid    有效命中数（设备/统一内存指针，L1 的 validCount）
+ * @param capacity  in/sorted 数组容量上界（用于网格规模，≥ *nValid）
+ * @param numSlices 时间桶总数（一个 T0 约 8000）
+ * @param sorted    [out] 重排后的 SoA（与 in 不得重叠）
+ * @param buckets   [out] CSR 偏移与工作区
+ * @return true = kernel 全部启动成功
+ */
+bool launch_bucket_sort_by_slice(
+    cudaStream_t stream,
+    ClusterInputSoA in,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    int numSlices,
+    ClusterInputSoA sorted,
+    ClusterBuckets buckets);
 
 #endif // PIXEL_CLUSTER_H

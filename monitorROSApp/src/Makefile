@@ -67,6 +67,12 @@ CLUSTER_GOLDEN_SRCS := $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.
 test_clusterGolden: $(CLUSTER_GOLDEN_SRCS) $(SRC_DIR)/clusterGolden.h $(SRC_DIR)/clusterSynthData.h
 	g++ -std=c++17 -O2 -Wall -Wextra -I $(SRC_DIR) -o $@ $(CLUSTER_GOLDEN_SRCS)
 
+test_pixelClusterL2: $(SRC_DIR)/test_pixelClusterL2.cu $(SRC_DIR)/pixelCluster.cu \
+                     $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/pixelClusterCommon.cuh \
+                     $(SRC_DIR)/tpx4Parse.cuh
+	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
+	    $(SRC_DIR)/test_pixelClusterL2.cu $(SRC_DIR)/pixelCluster.cu
+
 test_pixelClusterL1: $(SRC_DIR)/test_pixelClusterL1.cu $(SRC_DIR)/pixelCluster.cu \
                      $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/pixelClusterCommon.cuh \
                      $(SRC_DIR)/tpx4Parse.cuh $(SRC_DIR)/clusterRawTestUtil.h \
