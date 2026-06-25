@@ -1,6 +1,6 @@
 /**
  * @file pixelCluster.cu
- * @brief GPU 像素聚类模块实现（当前：L1 解析 + 过滤 + SoA 提取）
+ * @brief GPU 像素聚类模块实现（L1 解析过滤、L2 分桶、L3/L4 并查集合并、L5 输出）
  *
  * 解析逻辑与 eventBuilder 共用 tpx4Parse.cuh 的 parse64bit，保证两处行为一致；
  * 有效命中压实采用 warp 聚合原子（一个 warp 一次 atomicAdd），
@@ -25,6 +25,11 @@ __constant__ int PC_GLOBAL_COLS = 448;  // 全局图像列数，POS 计算与 ev
 __constant__ int PC_DROP_PILEUP = 1;
 __constant__ int PC_D = 1;              // 空间连通半径（Chebyshev）
 __constant__ int PC_S_TICKS = 16;       // 时间符合窗口（ToA tick）
+__constant__ int PC_W_TICKS = 0;        // slice 宽度（ToA tick），L4 跨桶换算用
+
+// 主机侧影子值：launch 前校验 L4 前置条件用（__constant__ 不能主机读）
+static int g_slice_width_ticks = 0;
+static int g_s_ticks = 16;
 
 void syncClusterParams(const HistogramDimensions& dims, const PixelClusterConfig& config) {
     const int drop_pileup = config.drop_pileup ? 1 : 0;
@@ -35,9 +40,13 @@ void syncClusterParams(const HistogramDimensions& dims, const PixelClusterConfig
     cudaMemcpyToSymbol(PC_DROP_PILEUP, &drop_pileup, sizeof(int));
     cudaMemcpyToSymbol(PC_D, &config.d, sizeof(int));
     cudaMemcpyToSymbol(PC_S_TICKS, &config.s_ticks, sizeof(int));
+    cudaMemcpyToSymbol(PC_W_TICKS, &config.slice_width_ticks, sizeof(int));
+    g_slice_width_ticks = config.slice_width_ticks;
+    g_s_ticks = config.s_ticks;
     cudaDeviceSynchronize();
-    std::printf("[syncClusterParams] 同步完成: num_chips=%d d=%d s=%d minPts=%d drop_pileup=%d\n",
-                dims.num_chips, config.d, config.s_ticks, config.minPts, drop_pileup);
+    std::printf("[syncClusterParams] 同步完成: num_chips=%d d=%d s=%d W=%d minPts=%d drop_pileup=%d\n",
+                dims.num_chips, config.d, config.s_ticks, config.slice_width_ticks,
+                config.minPts, drop_pileup);
 }
 
 // ============================================================================
@@ -146,6 +155,14 @@ bool attachClusterBucketsToStream(cudaStream_t stream, const ClusterBuckets& buc
     return attachOne(stream, buckets.offsets, (numSlices + 1) * sizeof(int32_t), mode) &&
            attachOne(stream, buckets.count, numSlices * sizeof(int32_t), mode) &&
            attachOne(stream, buckets.cursor, numSlices * sizeof(int32_t), mode);
+}
+
+bool attachClusterOutputWorkToStream(cudaStream_t stream, const ClusterOutputWork& work,
+                                     size_t capacity, unsigned int mode) {
+    return attachOne(stream, work.root_counts, (capacity + 1) * sizeof(int32_t), mode) &&
+           attachOne(stream, work.root_offsets, (capacity + 1) * sizeof(int32_t), mode) &&
+           attachOne(stream, work.root_flags, capacity * sizeof(int32_t), mode) &&
+           attachOne(stream, work.root_ranks, capacity * sizeof(int32_t), mode);
 }
 
 // ============================================================================
@@ -377,6 +394,75 @@ __global__ void clusterBucketKernel(ClusterInputSoA sorted, const int32_t* offse
     }
 }
 
+/**
+ * @brief 跨桶边界合并：一 block 一条接缝 (b, b+1)
+ *
+ * 只有桶 b 尾部（toa ≥ W-s）与桶 b+1 头部（toa ≤ s）的命中可能满足
+ * Δt = W - toa_i + toa_j ≤ s，先按 toa 粗筛再做精确判据，参与的命中极少。
+ */
+__global__ void mergeBucketBoundariesKernel(ClusterInputSoA sorted, const int32_t* offsets,
+                                            int32_t* labels) {
+    const int b = blockIdx.x; // 接缝编号：桶 b 与桶 b+1
+    const int32_t off1 = offsets[b];
+    const int32_t cnt1 = offsets[b + 1] - off1;
+    const int32_t off2 = offsets[b + 1];
+    const int32_t cnt2 = offsets[b + 2] - off2;
+    if (cnt1 == 0 || cnt2 == 0) return;
+
+    const int d = PC_D;
+    const int s = PC_S_TICKS;
+    const int w = PC_W_TICKS;
+
+    for (int i = threadIdx.x; i < cnt1; i += blockDim.x) {
+        const int toai = (int)sorted.toa[off1 + i];
+        if (toai < w - s) continue; // 不在尾部 halo 窗口
+        const int gxi = sorted.gx[off1 + i];
+        const int gyi = sorted.gy[off1 + i];
+        for (int j = 0; j < cnt2; ++j) {
+            const int toaj = (int)sorted.toa[off2 + j];
+            if (toaj > s) continue; // 不在头部 halo 窗口
+            if (w - toai + toaj > s) continue;
+            if (abs(gxi - sorted.gx[off2 + j]) <= d &&
+                abs(gyi - sorted.gy[off2 + j]) <= d) {
+                unionHits(labels, off1 + i, off2 + j);
+            }
+        }
+    }
+}
+
+bool launch_merge_bucket_boundaries(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    int numSlices,
+    ClusterBuckets buckets,
+    int32_t* labels)
+{
+    if (!sorted.gx || !sorted.gy || !sorted.toa || numSlices <= 0 || !buckets.offsets ||
+        !labels) {
+        std::fprintf(stderr, "[pixelCluster] launch_merge_bucket_boundaries 参数无效\n");
+        return false;
+    }
+    if (g_slice_width_ticks <= g_s_ticks) {
+        std::fprintf(stderr,
+                     "[pixelCluster] L4 需要 slice_width_ticks(%d) > s_ticks(%d)，"
+                     "请先 syncClusterParams 配置 slice 宽度\n",
+                     g_slice_width_ticks, g_s_ticks);
+        return false;
+    }
+    if (numSlices < 2) {
+        return true; // 不足两个桶，无接缝可合并
+    }
+
+    mergeBucketBoundariesKernel<<<numSlices - 1, 256, 0, stream>>>(sorted, buckets.offsets,
+                                                                   labels);
+    const cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        std::fprintf(stderr, "[pixelCluster] L4 kernel 启动失败: %s\n", cudaGetErrorString(err));
+        return false;
+    }
+    return true;
+}
+
 /// 扁平化：labels[k] = 根标号（须在所有 union 完成后调用，与 union 不并发）
 __global__ void flattenLabelsKernel(const unsigned int* nValid, int32_t* labels) {
     const unsigned int n = *nValid;
@@ -436,6 +522,188 @@ bool launch_flatten_labels(
         return false;
     }
     return true;
+}
+
+// ============================================================================
+// L5 kernels：按 cluster root 重排输出 + 生成紧凑 offsets
+// ============================================================================
+
+__global__ void countClusterRootsKernel(const unsigned int* nValid, const int32_t* labels,
+                                        unsigned int capacity, int32_t* rootCounts) {
+    const unsigned int n = *nValid;
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
+        const int32_t root = labels[i];
+        if (root >= 0 && (unsigned int)root < capacity) {
+            atomicAdd(&rootCounts[root], 1);
+        }
+    }
+}
+
+/**
+ * @brief 单 block 分块 exclusive scan。
+ *
+ * 该实现与 L2 的桶 scan 同思路，适合 Step 5 正确性验证。真实大 N 若 L5 成为瓶颈，
+ * 可在不改变 host 接口的前提下替换为多级 scan/CUB。
+ */
+__global__ void exclusiveScanInt32Kernel(const int32_t* input, int32_t* output,
+                                         unsigned int n) {
+    __shared__ int32_t tile[1024];
+    __shared__ int32_t carry;
+    if (threadIdx.x == 0) carry = 0;
+    __syncthreads();
+
+    for (unsigned int base = 0; base < n; base += blockDim.x) {
+        const unsigned int i = base + threadIdx.x;
+        const int32_t v = (i < n) ? input[i] : 0;
+        tile[threadIdx.x] = v;
+        __syncthreads();
+        for (int off = 1; off < (int)blockDim.x; off <<= 1) {
+            const int32_t add = (threadIdx.x >= (unsigned)off) ? tile[threadIdx.x - off] : 0;
+            __syncthreads();
+            tile[threadIdx.x] += add;
+            __syncthreads();
+        }
+        if (i < n) output[i] = carry + tile[threadIdx.x] - v;
+        __syncthreads();
+        if (threadIdx.x == blockDim.x - 1) carry += tile[threadIdx.x];
+        __syncthreads();
+    }
+}
+
+__global__ void markRootFlagsKernel(const unsigned int* nValid, unsigned int capacity,
+                                    const int32_t* rootCounts, int32_t* rootFlags) {
+    const unsigned int n = *nValid;
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < capacity; i += stride) {
+        rootFlags[i] = (i < n && rootCounts[i] > 0) ? 1 : 0;
+    }
+}
+
+__global__ void finalizeClusterCountKernel(const unsigned int* nValid, unsigned int capacity,
+                                           const int32_t* rootFlags,
+                                           const int32_t* rootRanks, int32_t* clusterOffsets,
+                                           int32_t* nClusters) {
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+    int32_t nc = 0;
+    if (capacity > 0) {
+        nc = rootRanks[capacity - 1] + rootFlags[capacity - 1];
+    }
+    *nClusters = nc;
+    clusterOffsets[nc] = (int32_t)(*nValid);
+}
+
+__global__ void emitClusterOffsetsAndInitCursorKernel(
+    unsigned int capacity,
+    const int32_t* rootCounts,
+    const int32_t* rootOffsets,
+    const int32_t* rootFlags,
+    const int32_t* rootRanks,
+    int32_t* cursor,
+    int32_t* clusterOffsets)
+{
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int root = blockIdx.x * blockDim.x + threadIdx.x;
+         root < capacity; root += stride) {
+        if (!rootFlags[root]) continue;
+        const int32_t rank = rootRanks[root];
+        clusterOffsets[rank] = rootOffsets[root];
+        cursor[root] = rootOffsets[root];
+    }
+}
+
+__global__ void scatterClusterOutputKernel(const unsigned int* nValid, ClusterInputSoA sorted,
+                                           const int32_t* labels, const ParsedData* pAllParsed,
+                                           int32_t* cursor, ParsedData* clusteredOutput) {
+    const unsigned int n = *nValid;
+    const unsigned int stride = gridDim.x * blockDim.x;
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
+        const int32_t root = labels[i];
+        const int32_t out = atomicAdd(&cursor[root], 1);
+        clusteredOutput[out] = pAllParsed[sorted.src_idx[i]];
+    }
+}
+
+bool launch_emit_cluster_output(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    const int32_t* labels,
+    const ParsedData* pAllParsed,
+    ParsedData* clusteredOutput,
+    int32_t* clusterOffsets,
+    int32_t* nClusters,
+    ClusterOutputWork work)
+{
+    if (!sorted.src_idx || !nValid || capacity == 0 || !labels || !pAllParsed ||
+        !clusteredOutput || !clusterOffsets || !nClusters || !work.root_counts ||
+        !work.root_offsets || !work.root_flags || !work.root_ranks) {
+        std::fprintf(stderr, "[pixelCluster] launch_emit_cluster_output 参数无效\n");
+        return false;
+    }
+
+    cudaError_t err = cudaMemsetAsync(work.root_counts, 0,
+                                      (capacity + 1) * sizeof(int32_t), stream);
+    if (err != cudaSuccess) {
+        std::fprintf(stderr, "[pixelCluster] L5 root_counts 清零失败: %s\n",
+                     cudaGetErrorString(err));
+        return false;
+    }
+
+    const int threads = 256;
+    const int blocks = (int)((std::max(capacity, 1u) + threads - 1) / threads);
+    countClusterRootsKernel<<<blocks, threads, 0, stream>>>(nValid, labels, capacity,
+                                                            work.root_counts);
+    exclusiveScanInt32Kernel<<<1, 1024, 0, stream>>>(work.root_counts, work.root_offsets,
+                                                     capacity + 1);
+    markRootFlagsKernel<<<blocks, threads, 0, stream>>>(nValid, capacity, work.root_counts,
+                                                        work.root_flags);
+    exclusiveScanInt32Kernel<<<1, 1024, 0, stream>>>(work.root_flags, work.root_ranks,
+                                                     capacity);
+    finalizeClusterCountKernel<<<1, 1, 0, stream>>>(nValid, capacity, work.root_flags,
+                                                    work.root_ranks, clusterOffsets,
+                                                    nClusters);
+    emitClusterOffsetsAndInitCursorKernel<<<blocks, threads, 0, stream>>>(
+        capacity, work.root_counts, work.root_offsets, work.root_flags, work.root_ranks,
+        work.root_counts, clusterOffsets);
+    scatterClusterOutputKernel<<<blocks, threads, 0, stream>>>(nValid, sorted, labels,
+                                                               pAllParsed, work.root_counts,
+                                                               clusteredOutput);
+
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        std::fprintf(stderr, "[pixelCluster] L5 kernel 启动失败: %s\n", cudaGetErrorString(err));
+        return false;
+    }
+    return true;
+}
+
+bool launch_emit_cluster_ring_output(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    const int32_t* labels,
+    const ParsedData* pAllParsed,
+    ParsedData* ringData,
+    int32_t* ringAux,
+    unsigned int ringAuxCapacityInts,
+    ClusterOutputWork work)
+{
+    if (!ringData || !ringAux) {
+        std::fprintf(stderr, "[pixelCluster] launch_emit_cluster_ring_output 参数无效\n");
+        return false;
+    }
+    if (ringAuxCapacityInts < capacity + 2u) {
+        std::fprintf(stderr,
+                     "[pixelCluster] L5 ring aux 容量不足: aux=%u ints, 需要至少 %u ints\n",
+                     ringAuxCapacityInts, capacity + 2u);
+        return false;
+    }
+
+    return launch_emit_cluster_output(stream, sorted, nValid, capacity, labels, pAllParsed,
+                                      ringData, ringAux + 1, ringAux, work);
 }
 
 bool launch_extract_cluster_input(

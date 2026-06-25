@@ -76,10 +76,32 @@ test_pixelClusterL2: $(SRC_DIR)/test_pixelClusterL2.cu $(SRC_DIR)/pixelCluster.c
 test_pixelClusterL3: $(SRC_DIR)/test_pixelClusterL3.cu $(SRC_DIR)/pixelCluster.cu \
                      $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp \
                      $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/clusterGolden.h \
-                     $(SRC_DIR)/clusterSynthData.h
+                     $(SRC_DIR)/clusterSynthData.h $(SRC_DIR)/clusterTestHarness.h
 	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
 	    $(SRC_DIR)/test_pixelClusterL3.cu $(SRC_DIR)/pixelCluster.cu \
 	    $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp
+
+test_pixelClusterL4: $(SRC_DIR)/test_pixelClusterL4.cu $(SRC_DIR)/pixelCluster.cu \
+                     $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp \
+                     $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/clusterGolden.h \
+                     $(SRC_DIR)/clusterSynthData.h $(SRC_DIR)/clusterTestHarness.h
+	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
+	    $(SRC_DIR)/test_pixelClusterL4.cu $(SRC_DIR)/pixelCluster.cu \
+	    $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp
+
+test_pixelClusterL5: $(SRC_DIR)/test_pixelClusterL5.cu $(SRC_DIR)/pixelCluster.cu \
+                     $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp \
+                     $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/clusterGolden.h \
+                     $(SRC_DIR)/clusterSynthData.h $(SRC_DIR)/ParsedData.h
+	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
+	    $(SRC_DIR)/test_pixelClusterL5.cu $(SRC_DIR)/pixelCluster.cu \
+	    $(SRC_DIR)/clusterGolden.cpp $(SRC_DIR)/clusterSynthData.cpp
+
+show_pixelClusterL5_output: $(SRC_DIR)/show_pixelClusterL5_output.cu \
+                            $(SRC_DIR)/pixelCluster.cu \
+                            $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/ParsedData.h
+	nvcc -arch=sm_87 -std=c++17 -I $(CUDA_INC) -I $(SRC_DIR) -o $@ \
+	    $(SRC_DIR)/show_pixelClusterL5_output.cu $(SRC_DIR)/pixelCluster.cu
 
 test_pixelClusterL1: $(SRC_DIR)/test_pixelClusterL1.cu $(SRC_DIR)/pixelCluster.cu \
                      $(SRC_DIR)/pixelCluster.h $(SRC_DIR)/pixelClusterCommon.cuh \

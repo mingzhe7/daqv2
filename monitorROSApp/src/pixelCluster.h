@@ -29,6 +29,10 @@ struct PixelClusterConfig {
     int     s_ticks     = 16;   ///< 时间符合窗口（ToA tick），具体值待实测
     int     minPts      = 0;    ///< 抗噪核心点阈值，0 = 关闭
     bool    drop_pileup = true; ///< L1 是否滤除 Pileup 命中
+    /// 一个 slice 的宽度（ToA tick）。L4 跨桶时间换算用：
+    /// 相邻桶命中的 Δt = W - toa_i + toa_j。必须 > s_ticks；
+    /// 真实值随 slice 公式在 Step 2 对真实包核定（与 [风险表] 同一待定项）。
+    int     slice_width_ticks = 0;
 };
 
 /**
@@ -55,6 +59,24 @@ struct ClusterBuckets {
 };
 
 /**
+ * @brief L5 输出重排工作区（调用方分配，统一内存）
+ *
+ * 数组容量约定：
+ *  - root_counts  [capacity+1]：先保存每个 root 的簇大小，后复用为散射游标
+ *  - root_offsets [capacity+1]：按 root 下标域的前缀和
+ *  - root_flags   [capacity]：root 下标是否对应一个非空簇
+ *  - root_ranks   [capacity]：root_flags 的 exclusive scan，root → 紧凑簇序号
+ *
+ * L5 的 cluster_offsets 输出容量须 ≥ capacity+1；最坏情况下每个 hit 一个簇。
+ */
+struct ClusterOutputWork {
+    int32_t* root_counts;
+    int32_t* root_offsets;
+    int32_t* root_flags;
+    int32_t* root_ranks;
+};
+
+/**
  * @brief 把芯片布局与聚类参数同步到本模块的 GPU __constant__（仿 syncDirectHistogramDims）
  *
  * 必须在首次 launch 前调用；dims/config 变更后须重新调用。
@@ -77,6 +99,10 @@ bool attachClusterSoAToStream(cudaStream_t stream, const ClusterInputSoA& soa,
 /// 绑定 L2 桶结构到流
 bool attachClusterBucketsToStream(cudaStream_t stream, const ClusterBuckets& buckets,
                                   int numSlices, unsigned int mode);
+
+/// 绑定 L5 工作区到流
+bool attachClusterOutputWorkToStream(cudaStream_t stream, const ClusterOutputWork& work,
+                                     size_t capacity, unsigned int mode);
 
 /**
  * @brief L1：解析 raw bar + 有效性过滤 + SoA 提取
@@ -160,6 +186,22 @@ bool launch_cluster_within_buckets(
     int32_t* labels);
 
 /**
+ * @brief L4：跨桶边界合并（halo 接缝 union）
+ *
+ * 对每对相邻桶 (b, b+1)：桶 b 中 toa ≥ W-s 的尾部命中与桶 b+1 中 toa ≤ s
+ * 的头部命中做同一判据的 union（Δt = W - toa_i + toa_j ≤ s 且 Chebyshev ≤ d）。
+ * 须在 L3 之后、flatten 之前调用；要求 config.slice_width_ticks > s_ticks
+ * 且已经 syncClusterParams 同步，否则返回 false。
+ * 单中子事件 < 1 slice 的物理假设下，簇最多跨 2 个相邻 slice，仅相邻桶接缝即可。
+ */
+bool launch_merge_bucket_boundaries(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    int numSlices,
+    ClusterBuckets buckets,
+    int32_t* labels);
+
+/**
  * @brief 把标签扁平化为根标号（labels[k] = 所在簇的最小 sorted 下标）
  *
  * 在所有 union（L3 桶内 + L4 跨桶）完成后调用一次；与 union 不并发。
@@ -169,5 +211,60 @@ bool launch_flatten_labels(
     const unsigned int* nValid,
     unsigned int capacity,
     int32_t* labels);
+
+/**
+ * @brief L5：按 cluster root 重排输出，并生成紧凑 cluster_offsets
+ *
+ * 前置条件：
+ *  - labels 已由 launch_flatten_labels 扁平化，labels[k] 是 sorted 下标域内的 root；
+ *  - sorted.src_idx[k] 指向 pAllParsed 中的完整 ParsedData；
+ *  - clusteredOutput 容量 ≥ capacity；
+ *  - clusterOffsets 容量 ≥ capacity+1；
+ *  - nClusters 是单个 int32_t 输出；
+ *  - work 按 ClusterOutputWork 注释分配。
+ *
+ * 输出：
+ *  - clusteredOutput[clusterOffsets[c] .. clusterOffsets[c+1]) 属于同一簇；
+ *  - *nClusters 为非空簇数量；
+ *  - clusterOffsets[0] = 0，clusterOffsets[*nClusters] = *nValid。
+ *
+ * 当前 scan 为单 block 分块实现，优先保证 Step 5 正确性；若 L5 在真实数据上成为
+ * 瓶颈，Step 7 可替换为 CUB/多级 scan，不改变本接口。
+ */
+bool launch_emit_cluster_output(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    const int32_t* labels,
+    const ParsedData* pAllParsed,
+    ParsedData* clusteredOutput,
+    int32_t* clusterOffsets,
+    int32_t* nClusters,
+    ClusterOutputWork work);
+
+/**
+ * @brief L5：直接写 cudaRing bar.data / bar.aux 的便捷入口
+ *
+ * ringData 指向新 cudaRing 的 data bar，ringAux 指向同一 bar 的 aux 区。
+ * 输出布局固定为：
+ *  - ringData[0 .. *nValid) = 按簇连续重排的 ParsedData
+ *  - ringAux[0] = nClusters
+ *  - ringAux[1 .. nClusters+1] = cluster_offsets[0 .. nClusters]
+ *
+ * ringAuxCapacityInts 是 aux 区可容纳的 int 数量；为保证最坏情况（每个 hit 一个簇）
+ * 不越界，当前要求 ringAuxCapacityInts >= capacity + 2。
+ */
+bool launch_emit_cluster_ring_output(
+    cudaStream_t stream,
+    ClusterInputSoA sorted,
+    const unsigned int* nValid,
+    unsigned int capacity,
+    const int32_t* labels,
+    const ParsedData* pAllParsed,
+    ParsedData* ringData,
+    int32_t* ringAux,
+    unsigned int ringAuxCapacityInts,
+    ClusterOutputWork work);
 
 #endif // PIXEL_CLUSTER_H
